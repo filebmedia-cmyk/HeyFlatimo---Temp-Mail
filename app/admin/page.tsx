@@ -1579,6 +1579,29 @@ if (!empty($otpData['found'])) {
     },
   ];
 
+  const getAdminBadgeClass = (badge: string): string => {
+    const upper = badge.toUpperCase();
+    if (upper === 'ON') {
+      return 'bg-[#00c853] text-white';
+    }
+    if (upper === 'OFF') {
+      return 'bg-[#ff003c] text-white';
+    }
+    if (upper === 'UI') {
+      return 'bg-[#ec4899] text-white';
+    }
+    if (upper === 'KPI') {
+      return 'bg-[#8b5cf6] text-white';
+    }
+    if (upper.includes('API')) {
+      return 'bg-[#0055ff] text-white';
+    }
+    if (upper.includes('JAM')) {
+      return 'bg-[#f97316] text-white';
+    }
+    return 'bg-white dark:bg-zinc-900 text-black dark:text-white';
+  };
+
   const activeNavMeta =
     navMenuGroups
       .flatMap((group) => group.items.map((item) => ({ ...item, groupTitle: group.title })))
@@ -1828,8 +1851,17 @@ if (!empty($otpData['found'])) {
                                 <span className="truncate">{item.label}</span>
                               </div>
                               {item.badge && (
-                                <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-black dark:text-white flex-shrink-0">
-                                  {item.badge}
+                                <span
+                                  className={`text-[9px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] flex-shrink-0 inline-flex items-center gap-1 ${getAdminBadgeClass(item.badge)}`}
+                                >
+                                  {(item.badge === 'ON' || item.badge === 'OFF') && (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                                        item.badge === 'ON' ? 'bg-white' : 'bg-white/80'
+                                      }`}
+                                    />
+                                  )}
+                                  <span>{item.badge}</span>
                                 </span>
                               )}
                               {typeof item.count === 'number' && (
@@ -1966,8 +1998,17 @@ if (!empty($otpData['found'])) {
                             <span className="truncate">{item.label}</span>
                           </div>
                           {item.badge && (
-                            <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-black dark:text-white flex-shrink-0">
-                              {item.badge}
+                            <span
+                              className={`text-[9px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] flex-shrink-0 inline-flex items-center gap-1 ${getAdminBadgeClass(item.badge)}`}
+                            >
+                              {(item.badge === 'ON' || item.badge === 'OFF') && (
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                                    item.badge === 'ON' ? 'bg-white' : 'bg-white/80'
+                                  }`}
+                                />
+                              )}
+                              <span>{item.badge}</span>
                             </span>
                           )}
                           {typeof item.count === 'number' && (
@@ -2156,7 +2197,10 @@ if (!empty($otpData['found'])) {
                         onClick={() => { playSound('click'); setActiveSection('endpoints'); }}
                         className="brutal-btn bg-[#f8fbff] dark:bg-zinc-900 p-2.5 text-left border-[2px] border-[var(--border-color)] shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-emerald-50 cursor-pointer"
                       >
-                        <Code2 className="w-4 h-4 text-[var(--color-green)] mb-1" />
+                        <div className="flex items-center justify-between mb-1">
+                          <Code2 className="w-4 h-4 text-[var(--color-green)]" />
+                          <span className="text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] bg-[#0055ff] text-white">API</span>
+                        </div>
                         <div className="text-[11px] font-mono-custom font-black">REST API DOCS</div>
                         <div className="text-[9px] text-[var(--text-muted)]">9 Endpoints</div>
                       </button>
@@ -2166,7 +2210,10 @@ if (!empty($otpData['found'])) {
                         onClick={() => { playSound('click'); setActiveSection('hero'); }}
                         className="brutal-btn bg-[#f8fbff] dark:bg-zinc-900 p-2.5 text-left border-[2px] border-[var(--border-color)] shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-yellow-50 cursor-pointer"
                       >
-                        <Sparkles className="w-4 h-4 text-[var(--color-yellow)] mb-1" />
+                        <div className="flex items-center justify-between mb-1">
+                          <Sparkles className="w-4 h-4 text-[var(--color-yellow)]" />
+                          <span className="text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] bg-[#ec4899] text-white">UI</span>
+                        </div>
                         <div className="text-[11px] font-mono-custom font-black">BANNER HEADER</div>
                         <div className="text-[9px] text-[var(--text-muted)]">Kustom Teks</div>
                       </button>
@@ -2176,9 +2223,14 @@ if (!empty($otpData['found'])) {
                         onClick={() => { playSound('click'); setActiveSection('welcome'); }}
                         className="brutal-btn bg-[#f8fbff] dark:bg-zinc-900 p-2.5 text-left border-[2px] border-[var(--border-color)] shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-cyan-50 cursor-pointer"
                       >
-                        <Power className={`w-4 h-4 mb-1 ${welcomeEnabled ? 'text-[var(--color-green)]' : 'text-zinc-400'}`} />
+                        <div className="flex items-center justify-between mb-1">
+                          <Power className={`w-4 h-4 ${welcomeEnabled ? 'text-[var(--color-green)]' : 'text-zinc-400'}`} />
+                          <span className={`text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] ${welcomeEnabled ? 'bg-[#00c853] text-white' : 'bg-[#ff003c] text-white'}`}>
+                            {welcomeEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        </div>
                         <div className="text-[11px] font-mono-custom font-black">WELCOME SCREEN</div>
-                        <div className="text-[9px] text-[var(--text-muted)]">{welcomeEnabled ? 'ON (Aktif)' : 'OFF (Mati)'}</div>
+                        <div className="text-[9px] text-[var(--text-muted)]">{welcomeEnabled ? 'Aktif' : 'Nonaktif'}</div>
                       </button>
 
                       <button
@@ -2186,9 +2238,14 @@ if (!empty($otpData['found'])) {
                         onClick={() => { playSound('click'); setActiveSection('characters'); }}
                         className="brutal-btn bg-[#f8fbff] dark:bg-zinc-900 p-2.5 text-left border-[2px] border-[var(--border-color)] shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-pink-50 cursor-pointer"
                       >
-                        <Crown className={`w-4 h-4 mb-1 ${charactersEnabled ? 'text-pink-500' : 'text-zinc-400'}`} />
+                        <div className="flex items-center justify-between mb-1">
+                          <Crown className={`w-4 h-4 ${charactersEnabled ? 'text-pink-500' : 'text-zinc-400'}`} />
+                          <span className={`text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] ${charactersEnabled ? 'bg-[#00c853] text-white' : 'bg-[#ff003c] text-white'}`}>
+                            {charactersEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        </div>
                         <div className="text-[11px] font-mono-custom font-black">KARAKTER WEB</div>
-                        <div className="text-[9px] text-[var(--text-muted)]">{charactersEnabled ? 'ON (Aktif)' : 'OFF (Mati)'}</div>
+                        <div className="text-[9px] text-[var(--text-muted)]">{charactersEnabled ? 'Aktif' : 'Nonaktif'}</div>
                       </button>
 
                       <button
@@ -2196,9 +2253,14 @@ if (!empty($otpData['found'])) {
                         onClick={() => { playSound('click'); setActiveSection('announcement'); }}
                         className="brutal-btn bg-[#f8fbff] dark:bg-zinc-900 p-2.5 text-left border-[2px] border-[var(--border-color)] shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-purple-50 cursor-pointer"
                       >
-                        <Megaphone className="w-4 h-4 text-[var(--color-purple)] mb-1" />
+                        <div className="flex items-center justify-between mb-1">
+                          <Megaphone className="w-4 h-4 text-[var(--color-purple)]" />
+                          <span className={`text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] ${announcementEnabled ? 'bg-[#00c853] text-white' : 'bg-[#ff003c] text-white'}`}>
+                            {announcementEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        </div>
                         <div className="text-[11px] font-mono-custom font-black">POP-UP BROADCAST</div>
-                        <div className="text-[9px] text-[var(--text-muted)]">{announcementEnabled ? 'ON' : 'OFF'}</div>
+                        <div className="text-[9px] text-[var(--text-muted)]">{announcementEnabled ? 'Aktif' : 'Nonaktif'}</div>
                       </button>
 
                       <button
