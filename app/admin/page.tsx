@@ -215,6 +215,22 @@ export default function AdminPage() {
   const [domainToToggleVip, setDomainToToggleVip] = useState<{ domain: string; isVip: boolean } | null>(null);
   const [isTogglingVip, setIsTogglingVip] = useState(false);
   const [domainNotice, setDomainNotice] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [dnsCheckResults, setDnsCheckResults] = useState<
+    Record<
+      string,
+      {
+        domain: string;
+        status: 'ready' | 'no_mx' | 'error';
+        summary: string;
+        mxRecords: { exchange: string; priority: number }[];
+        spfRecord?: string | null;
+        nsRecords?: string[];
+        checkedAt: string;
+      }
+    >
+  >({});
+  const [checkingDnsDomains, setCheckingDnsDomains] = useState<Record<string, boolean>>({});
+  const [isCheckingAllDns, setIsCheckingAllDns] = useState(false);
 
   // Database Cleaner & Retention State
   const [cleanupStats, setCleanupStats] = useState<{
@@ -1574,6 +1590,71 @@ export default function AdminPage() {
       playSound('error');
       showToast('Gagal menghapus domain', 'error');
       setDomainNotice({ type: 'error', message: 'Koneksi ke database gagal saat menghapus domain.' });
+    }
+  };
+
+  const handleCheckDomainDns = async (dom: string, silent = false) => {
+    const cleanDom = dom.trim().toLowerCase();
+    if (!cleanDom) return null;
+    if (!silent) playSound('click');
+    setCheckingDnsDomains((prev) => ({ ...prev, [cleanDom]: true }));
+    try {
+      const res = await fetch(`/api/admin/domains/dns?domain=${encodeURIComponent(cleanDom)}`, {
+        headers: getAdminHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setDnsCheckResults((prev) => ({ ...prev, [cleanDom]: data }));
+        if (!silent) {
+          if (data.status === 'ready') {
+            playSound('success');
+            showToast(`@${cleanDom}: MX Aktif & siap menerima email`, 'success');
+          } else {
+            playSound('error');
+            showToast(`@${cleanDom}: ${data.summary}`, 'error');
+          }
+        }
+        return data;
+      } else {
+        if (!silent) {
+          playSound('error');
+          showToast(data.error || `Gagal cek DNS @${cleanDom}`, 'error');
+        }
+        return null;
+      }
+    } catch {
+      if (!silent) {
+        playSound('error');
+        showToast(`Koneksi gagal saat mengecek DNS @${cleanDom}`, 'error');
+      }
+      return null;
+    } finally {
+      setCheckingDnsDomains((prev) => ({ ...prev, [cleanDom]: false }));
+    }
+  };
+
+  const handleCheckAllDomainsDns = async () => {
+    if (domains.length === 0 || isCheckingAllDns) return;
+    playSound('click');
+    setIsCheckingAllDns(true);
+    try {
+      const results = await Promise.all(
+        domains.map((d) => {
+          const dom = typeof d === 'string' ? d : d.domain;
+          return handleCheckDomainDns(dom, true);
+        })
+      );
+      const validResults = results.filter(Boolean);
+      const readyCount = validResults.filter((r) => r.status === 'ready').length;
+      const issueCount = validResults.length - readyCount;
+      if (issueCount === 0 && readyCount > 0) {
+        playSound('success');
+        showToast(`Semua ${readyCount} domain punya MX record aktif!`, 'success');
+      } else {
+        showToast(`Cek DNS selesai: ${readyCount} MX aktif, ${issueCount} perlu dicek.`, 'info');
+      }
+    } finally {
+      setIsCheckingAllDns(false);
     }
   };
 
@@ -3170,8 +3251,22 @@ if (!empty($otpData['found'])) {
                     </div>
                   </div>
 
-                  <div className="text-[10px] xs:text-xs font-mono-custom font-black bg-[var(--color-yellow)] text-black px-2 xs:px-2.5 py-1 border-2 border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] self-start sm:self-auto">
-                    {domains.length} DOMAIN TERPASANG
+                  <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                    {domains.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleCheckAllDomainsDns}
+                        disabled={isCheckingAllDns}
+                        className="brutal-btn bg-white dark:bg-zinc-800 text-black dark:text-white hover:bg-sky-50 dark:hover:bg-zinc-700 px-2.5 py-1 text-[10px] xs:text-xs font-mono-custom font-black flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] cursor-pointer disabled:opacity-60"
+                        title="Cek MX & DNS seluruh domain aktif sekaligus"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isCheckingAllDns ? 'animate-spin' : ''}`} />
+                        <span>{isCheckingAllDns ? 'MENGECEK DNS...' : 'CEK SEMUA DNS'}</span>
+                      </button>
+                    )}
+                    <div className="text-[10px] xs:text-xs font-mono-custom font-black bg-[var(--color-yellow)] text-black px-2 xs:px-2.5 py-1 border-2 border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)]">
+                      {domains.length} DOMAIN TERPASANG
+                    </div>
                   </div>
                 </div>
 
@@ -3255,54 +3350,129 @@ if (!empty($otpData['found'])) {
                     {domains.map((domItem) => {
                       const dom = typeof domItem === 'string' ? domItem : domItem.domain;
                       const isVip = typeof domItem === 'object' ? Boolean(domItem.isVip) : false;
+                      const dnsKey = dom.trim().toLowerCase();
+                      const dnsResult = dnsCheckResults[dnsKey];
+                      const isCheckingDns = Boolean(checkingDnsDomains[dnsKey]);
                       return (
                         <div
                           key={dom}
-                          className={`p-2.5 sm:p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] sm:border-[2.5px] border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] flex items-center justify-between gap-2 ${
+                          className={`p-2.5 sm:p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] sm:border-[2.5px] border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] flex flex-col gap-2 ${
                             isVip ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-950/20' : ''
                           }`}
                         >
-                          <div className="min-w-0 flex items-center gap-1.5 xs:gap-2 flex-1">
-                            {isVip ? (
-                              <div className="w-5 h-5 bg-[var(--color-yellow)] border border-black flex items-center justify-center flex-shrink-0" title="Domain VIP">
-                                <Crown className="w-3 h-3 text-black fill-black" />
-                              </div>
-                            ) : (
-                              <span className="w-2 h-2 rounded-full bg-[var(--color-green)] motion-pulse-dot flex-shrink-0" />
-                            )}
-                            <span className="font-mono-custom font-bold text-xs sm:text-sm break-all">
-                              @{dom}
-                            </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex items-center gap-1.5 xs:gap-2 flex-1">
+                              {isVip ? (
+                                <div className="w-5 h-5 bg-[var(--color-yellow)] border border-black flex items-center justify-center flex-shrink-0" title="Domain VIP">
+                                  <Crown className="w-3 h-3 text-black fill-black" />
+                                </div>
+                              ) : (
+                                <span className="w-2 h-2 rounded-full bg-[var(--color-green)] motion-pulse-dot flex-shrink-0" />
+                              )}
+                              <span className="font-mono-custom font-bold text-xs sm:text-sm break-all">
+                                @{dom}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-shrink-0 ml-1">
+                              <button
+                                type="button"
+                                onClick={() => handleCheckDomainDns(dom)}
+                                disabled={isCheckingDns}
+                                className="brutal-btn bg-sky-100 dark:bg-sky-950 text-sky-900 dark:text-sky-200 hover:bg-sky-200 px-2 py-1 text-[10px] font-mono-custom font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer disabled:opacity-60"
+                                title={`Cek MX & DNS @${dom}`}
+                              >
+                                <RefreshCw className={`w-2.5 h-2.5 ${isCheckingDns ? 'animate-spin' : ''}`} />
+                                <span>{isCheckingDns ? '...' : 'DNS'}</span>
+                              </button>
+
+                              {isVip ? (
+                                <button
+                                  onClick={() => setDomainToToggleVip({ domain: dom, isVip: false })}
+                                  className="brutal-btn bg-[var(--color-yellow)] text-black px-2 xs:px-2.5 py-1 text-[10px] xs:text-[11px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-yellow-400 cursor-pointer flex-shrink-0"
+                                  title="Klik untuk ubah status ke Free"
+                                >
+                                  <Crown className="w-3 h-3 fill-black flex-shrink-0" />
+                                  <span>VIP</span>
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => setDomainToToggleVip({ domain: dom, isVip: true })}
+                                  className="brutal-btn bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 px-2 xs:px-2.5 py-1 text-[10px] xs:text-[11px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-amber-100 dark:hover:bg-zinc-700 cursor-pointer flex-shrink-0"
+                                  title="Klik untuk jadikan VIP"
+                                >
+                                  <span>FREE</span>
+                                </button>
+                              )}
+
+                              <button
+                                onClick={() => handleDeleteClick(dom)}
+                                className="brutal-btn bg-[var(--color-red)] text-white hover:bg-red-600 p-1.5 text-xs flex-shrink-0 cursor-pointer shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
+                                title={`Hapus domain @${dom}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
-                            {isVip ? (
-                              <button
-                                onClick={() => setDomainToToggleVip({ domain: dom, isVip: false })}
-                                className="brutal-btn bg-[var(--color-yellow)] text-black px-2 xs:px-2.5 py-1 text-[10px] xs:text-[11px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-yellow-400 cursor-pointer flex-shrink-0"
-                                title="Klik untuk ubah status ke Free"
-                              >
-                                <Crown className="w-3 h-3 fill-black flex-shrink-0" />
-                                <span>VIP</span>
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => setDomainToToggleVip({ domain: dom, isVip: true })}
-                                className="brutal-btn bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 px-2 xs:px-2.5 py-1 text-[10px] xs:text-[11px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-amber-100 dark:hover:bg-zinc-700 cursor-pointer flex-shrink-0"
-                                title="Klik untuk jadikan VIP"
-                              >
-                                <span>FREE</span>
-                              </button>
-                            )}
-
-                            <button
-                              onClick={() => handleDeleteClick(dom)}
-                              className="brutal-btn bg-[var(--color-red)] text-white hover:bg-red-600 p-1.5 text-xs flex-shrink-0 cursor-pointer shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                              title={`Hapus domain @${dom}`}
+                          {dnsResult && (
+                            <div
+                              className={`p-2 border border-dashed text-[10px] font-mono-custom space-y-1 ${
+                                dnsResult.status === 'ready'
+                                  ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-500 text-emerald-950 dark:text-emerald-200'
+                                  : dnsResult.status === 'no_mx'
+                                  ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-500 text-amber-950 dark:text-amber-200'
+                                  : 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-500 text-rose-950 dark:text-rose-200'
+                              }`}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span
+                                  className={`px-1.5 py-0.2 font-black text-[9px] border border-[var(--border-color)] uppercase ${
+                                    dnsResult.status === 'ready'
+                                      ? 'bg-[var(--color-green)] text-white'
+                                      : dnsResult.status === 'no_mx'
+                                      ? 'bg-[var(--color-yellow)] text-black'
+                                      : 'bg-[var(--color-red)] text-white'
+                                  }`}
+                                >
+                                  {dnsResult.status === 'ready'
+                                    ? 'MX AKTIF'
+                                    : dnsResult.status === 'no_mx'
+                                    ? 'MX KOSONG'
+                                    : 'DNS ERROR'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDnsCheckResults((prev) => {
+                                      const copy = { ...prev };
+                                      delete copy[dnsKey];
+                                      return copy;
+                                    })
+                                  }
+                                  className="text-[10px] opacity-60 hover:opacity-100 cursor-pointer"
+                                  title="Tutup hasil DNS"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                              <p className="font-bold break-words">{dnsResult.summary}</p>
+                              {dnsResult.mxRecords.length > 0 && (
+                                <div className="space-y-0.5 pt-0.5 text-[9px] opacity-90">
+                                  {dnsResult.mxRecords.slice(0, 3).map((mx, idx) => (
+                                    <div key={`${mx.exchange}-${idx}`} className="truncate">
+                                      MX [{mx.priority}] → {mx.exchange}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {dnsResult.spfRecord && (
+                                <div className="text-[9px] truncate opacity-80" title={dnsResult.spfRecord}>
+                                  SPF: {dnsResult.spfRecord}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

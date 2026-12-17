@@ -58,6 +58,11 @@ export default function MainMailView({
   const [pinnedEmails, setPinnedEmails] = useState<string[]>([]);
   const [tabAlertTitle, setTabAlertTitle] = useState<string | null>(null);
   const pinnedEmailsRef = useRef<string[]>([]);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  } | null>(null);
+  const [isPwaInstalled, setIsPwaInstalled] = useState<boolean>(false);
 
   // Sound Notification State (Default: ON, immediately synchronized with localStorage)
   const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => {
@@ -240,6 +245,63 @@ export default function MainMailView({
       unsubscribeTheme();
     };
   }, []);
+
+  // Registrasi Service Worker & event Install PWA (Android/Chrome/iOS)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const checkStandalone = () => {
+      const standaloneMatch =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true;
+      setIsPwaInstalled(Boolean(standaloneMatch));
+    };
+    checkStandalone();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+        }
+      );
+    };
+
+    const handleAppInstalled = () => {
+      setIsPwaInstalled(true);
+      setDeferredInstallPrompt(null);
+      playSound('success');
+      showToast('Aplikasi berhasil dipasang ke Home Screen!', 'success');
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+    if (!deferredInstallPrompt) return 'unavailable';
+    try {
+      playSound('click');
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setDeferredInstallPrompt(null);
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch {
+      return 'unavailable';
+    }
+  };
 
   const handleToggleSound = () => {
     unlockAudio();
@@ -1210,6 +1272,9 @@ export default function MainMailView({
         adminCharactersEnabled={charactersEnabled}
         hideCharactersLocally={hideCharactersLocally}
         onToggleLocalCharacters={handleToggleLocalCharacters}
+        canInstallPwa={Boolean(deferredInstallPrompt)}
+        isPwaInstalled={isPwaInstalled}
+        onInstallPwa={handleInstallPwa}
       />
 
       {/* Arcade Welcome Screen (Controlled via Admin Settings) */}
