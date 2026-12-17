@@ -270,6 +270,25 @@ export default function AdminPage() {
   const [charactersEnabled, setCharactersEnabled] = useState(true);
   const [isSavingCharacters, setIsSavingCharacters] = useState(false);
 
+  // Admin Auto-Save & Unsaved Changes Snapshot State
+  const [autoSaveAdminToggles, setAutoSaveAdminToggles] = useState(false);
+  const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState<{
+    access: { enabled: boolean; key: string; message: string };
+    hero: { badgeText: string; titlePrefix: string; titleHighlight: string; subtitle: string };
+    welcome: { enabled: boolean; displayMode: 'once_per_session' | 'once_per_device' };
+    characters: { enabled: boolean };
+    announcement: {
+      enabled: boolean;
+      tag: string;
+      title: string;
+      content: string;
+      displayMode: 'always' | 'once_per_session' | 'once_per_device';
+      buttonEnabled: boolean;
+      buttonText: string;
+      buttonLink: string;
+    };
+  } | null>(null);
+
   // Telegram Bot State
   const [telegramEnabled, setTelegramEnabled] = useState(false);
   const [telegramBotTokenInput, setTelegramBotTokenInput] = useState('');
@@ -335,6 +354,10 @@ export default function AdminPage() {
         const savedLogMode = localStorage.getItem('tmail_admin_log_mode');
         if (savedLogMode === 'wrap' || savedLogMode === 'compact') {
           setLogViewMode(savedLogMode);
+        }
+        const savedAutoSave = localStorage.getItem('tmail_admin_autosave');
+        if (savedAutoSave === 'true') {
+          setAutoSaveAdminToggles(true);
         }
       } catch {}
       // Strict Security: Selalu wajib login ulang setiap refresh halaman / buka browser
@@ -821,8 +844,13 @@ export default function AdminPage() {
       const res = await fetch('/api/admin/settings', { headers: getAdminHeaders(authOverride, tokenOverride) });
       const data = await res.json();
       if (data.success) {
+        const nextAccess = {
+          enabled: data.access ? Boolean(data.access.enabled) : accessEnabled,
+          key: data.access?.key ? String(data.access.key) : accessKeyInput,
+          message: data.access?.message ? String(data.access.message) : accessMessageInput,
+        };
         if (data.access) {
-          setAccessEnabled(Boolean(data.access.enabled));
+          setAccessEnabled(nextAccess.enabled);
           if (data.access.key) setAccessKeyInput(data.access.key);
           if (data.access.message) setAccessMessageInput(data.access.message);
         }
@@ -830,13 +858,23 @@ export default function AdminPage() {
           if (data.credentials.username) setAdminUserInput(data.credentials.username);
           setAdminPassInput('');
         }
+        const nextAnnouncement = {
+          enabled: data.announcement ? Boolean(data.announcement.enabled) : announcementEnabled,
+          tag: data.announcement?.tag ? String(data.announcement.tag) : announcementTagInput,
+          title: data.announcement?.title ? String(data.announcement.title) : announcementTitleInput,
+          content: data.announcement?.content ? String(data.announcement.content) : announcementContentInput,
+          displayMode: (data.announcement?.displayMode || announcementDisplayModeInput) as 'always' | 'once_per_session' | 'once_per_device',
+          buttonEnabled: data.announcement ? Boolean(data.announcement.buttonEnabled) : announcementButtonEnabled,
+          buttonText: data.announcement?.buttonText ? String(data.announcement.buttonText) : announcementButtonTextInput,
+          buttonLink: data.announcement?.buttonLink ? String(data.announcement.buttonLink) : announcementButtonLinkInput,
+        };
         if (data.announcement) {
-          setAnnouncementEnabled(Boolean(data.announcement.enabled));
+          setAnnouncementEnabled(nextAnnouncement.enabled);
           if (data.announcement.tag) setAnnouncementTagInput(data.announcement.tag);
           if (data.announcement.title) setAnnouncementTitleInput(data.announcement.title);
           if (data.announcement.content) setAnnouncementContentInput(data.announcement.content);
           if (data.announcement.displayMode) setAnnouncementDisplayModeInput(data.announcement.displayMode);
-          setAnnouncementButtonEnabled(Boolean(data.announcement.buttonEnabled));
+          setAnnouncementButtonEnabled(nextAnnouncement.buttonEnabled);
           if (data.announcement.buttonText) setAnnouncementButtonTextInput(data.announcement.buttonText);
           if (data.announcement.buttonLink) setAnnouncementButtonLinkInput(data.announcement.buttonLink);
         }
@@ -846,21 +884,59 @@ export default function AdminPage() {
           if (data.telegram.adminId) setTelegramAdminIdInput(data.telegram.adminId);
           if (data.telegram.apiBaseUrl) setTelegramApiBaseUrlInput(data.telegram.apiBaseUrl);
         }
+        const nextHero = {
+          badgeText: data.heroHeader?.badgeText !== undefined ? String(data.heroHeader.badgeText) : heroBadgeInput,
+          titlePrefix: data.heroHeader?.titlePrefix !== undefined ? String(data.heroHeader.titlePrefix) : heroTitlePrefixInput,
+          titleHighlight: data.heroHeader?.titleHighlight !== undefined ? String(data.heroHeader.titleHighlight) : heroTitleHighlightInput,
+          subtitle: data.heroHeader?.subtitle !== undefined ? String(data.heroHeader.subtitle) : heroSubtitleInput,
+        };
         if (data.heroHeader) {
           if (data.heroHeader.badgeText !== undefined) setHeroBadgeInput(data.heroHeader.badgeText);
           if (data.heroHeader.titlePrefix !== undefined) setHeroTitlePrefixInput(data.heroHeader.titlePrefix);
           if (data.heroHeader.titleHighlight !== undefined) setHeroTitleHighlightInput(data.heroHeader.titleHighlight);
           if (data.heroHeader.subtitle !== undefined) setHeroSubtitleInput(data.heroHeader.subtitle);
         }
+        const nextWelcomeMode: 'once_per_session' | 'once_per_device' =
+          data.welcomeScreen?.displayMode === 'once_per_device' || data.welcomeScreen?.displayMode === 'once_per_session'
+            ? data.welcomeScreen.displayMode
+            : welcomeDisplayModeInput;
+        const nextWelcome = {
+          enabled: data.welcomeScreen ? Boolean(data.welcomeScreen.enabled) : welcomeEnabled,
+          displayMode: nextWelcomeMode,
+        };
         if (data.welcomeScreen) {
-          setWelcomeEnabled(Boolean(data.welcomeScreen.enabled));
-          if (data.welcomeScreen.displayMode === 'once_per_device' || data.welcomeScreen.displayMode === 'once_per_session') {
-            setWelcomeDisplayModeInput(data.welcomeScreen.displayMode);
-          }
+          setWelcomeEnabled(nextWelcome.enabled);
+          setWelcomeDisplayModeInput(nextWelcomeMode);
         }
+        const nextCharacters = {
+          enabled: data.characters ? Boolean(data.characters.enabled) : charactersEnabled,
+        };
         if (data.characters) {
-          setCharactersEnabled(Boolean(data.characters.enabled));
+          setCharactersEnabled(nextCharacters.enabled);
         }
+        setSavedSettingsSnapshot({
+          access: {
+            enabled: nextAccess.enabled,
+            key: nextAccess.key.trim(),
+            message: nextAccess.message.trim(),
+          },
+          hero: {
+            badgeText: nextHero.badgeText.trim(),
+            titlePrefix: nextHero.titlePrefix.trim(),
+            titleHighlight: nextHero.titleHighlight.trim(),
+            subtitle: nextHero.subtitle.trim(),
+          },
+          welcome: nextWelcome,
+          characters: nextCharacters,
+          announcement: {
+            ...nextAnnouncement,
+            tag: nextAnnouncement.tag.trim(),
+            title: nextAnnouncement.title.trim(),
+            content: nextAnnouncement.content.trim(),
+            buttonText: nextAnnouncement.buttonText.trim(),
+            buttonLink: nextAnnouncement.buttonLink.trim(),
+          },
+        });
       }
     } catch (err) {
       console.error('Error fetching settings:', err);
@@ -907,8 +983,11 @@ export default function AdminPage() {
     }
   };
 
-  const handleSaveAccess = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAccess = async (e?: React.FormEvent, enabledOverride?: boolean) => {
+    e?.preventDefault();
+    const targetEnabled = enabledOverride !== undefined ? enabledOverride : accessEnabled;
+    const trimmedKey = accessKeyInput.trim();
+    const trimmedMsg = accessMessageInput.trim();
     setIsSavingAccess(true);
     try {
       const res = await fetch('/api/admin/settings', {
@@ -917,15 +996,23 @@ export default function AdminPage() {
         body: JSON.stringify({
           section: 'access',
           data: {
-            enabled: accessEnabled,
-            key: accessKeyInput.trim(),
-            message: accessMessageInput.trim(),
+            enabled: targetEnabled,
+            key: trimmedKey,
+            message: trimmedMsg,
           },
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         playSound('success');
+        setSavedSettingsSnapshot((prev) =>
+          prev
+            ? {
+                ...prev,
+                access: { enabled: targetEnabled, key: trimmedKey, message: trimmedMsg },
+              }
+            : prev
+        );
         showToast('Pengaturan Kode Akses TMail berhasil disimpan!', 'success');
       } else {
         playSound('error');
@@ -939,8 +1026,14 @@ export default function AdminPage() {
     }
   };
 
-  const handleSaveAnnouncement = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAnnouncement = async (e?: React.FormEvent, enabledOverride?: boolean) => {
+    e?.preventDefault();
+    const targetEnabled = enabledOverride !== undefined ? enabledOverride : announcementEnabled;
+    const trimmedTag = announcementTagInput.trim();
+    const trimmedTitle = announcementTitleInput.trim();
+    const trimmedContent = announcementContentInput.trim();
+    const trimmedBtnText = announcementButtonTextInput.trim();
+    const trimmedBtnLink = announcementButtonLinkInput.trim();
     setIsSavingAnnouncement(true);
     try {
       const res = await fetch('/api/admin/settings', {
@@ -949,30 +1042,47 @@ export default function AdminPage() {
         body: JSON.stringify({
           section: 'announcement',
           data: {
-            enabled: announcementEnabled,
-            tag: announcementTagInput.trim(),
-            title: announcementTitleInput.trim(),
-            content: announcementContentInput.trim(),
+            enabled: targetEnabled,
+            tag: trimmedTag,
+            title: trimmedTitle,
+            content: trimmedContent,
             displayMode: announcementDisplayModeInput,
             buttonEnabled: announcementButtonEnabled,
-            buttonText: announcementButtonTextInput.trim(),
-            buttonLink: announcementButtonLinkInput.trim(),
+            buttonText: trimmedBtnText,
+            buttonLink: trimmedBtnLink,
           },
           announcement: {
-            enabled: announcementEnabled,
-            tag: announcementTagInput.trim(),
-            title: announcementTitleInput.trim(),
-            content: announcementContentInput.trim(),
+            enabled: targetEnabled,
+            tag: trimmedTag,
+            title: trimmedTitle,
+            content: trimmedContent,
             displayMode: announcementDisplayModeInput,
             buttonEnabled: announcementButtonEnabled,
-            buttonText: announcementButtonTextInput.trim(),
-            buttonLink: announcementButtonLinkInput.trim(),
+            buttonText: trimmedBtnText,
+            buttonLink: trimmedBtnLink,
           },
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         playSound('success');
+        setSavedSettingsSnapshot((prev) =>
+          prev
+            ? {
+                ...prev,
+                announcement: {
+                  enabled: targetEnabled,
+                  tag: trimmedTag,
+                  title: trimmedTitle,
+                  content: trimmedContent,
+                  displayMode: announcementDisplayModeInput,
+                  buttonEnabled: announcementButtonEnabled,
+                  buttonText: trimmedBtnText,
+                  buttonLink: trimmedBtnLink,
+                },
+              }
+            : prev
+        );
         showToast('Pengaturan Pengumuman Pop-Up berhasil disimpan!', 'success');
       } else {
         playSound('error');
@@ -1025,8 +1135,12 @@ export default function AdminPage() {
     }
   };
 
-  const handleSaveHeroHeader = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveHeroHeader = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmedBadge = heroBadgeInput.trim();
+    const trimmedPrefix = heroTitlePrefixInput.trim();
+    const trimmedHighlight = heroTitleHighlightInput.trim();
+    const trimmedSubtitle = heroSubtitleInput.trim();
     setIsSavingHeroHeader(true);
     try {
       const res = await fetch('/api/admin/settings', {
@@ -1035,22 +1149,35 @@ export default function AdminPage() {
         body: JSON.stringify({
           section: 'heroHeader',
           data: {
-            badgeText: heroBadgeInput.trim(),
-            titlePrefix: heroTitlePrefixInput.trim(),
-            titleHighlight: heroTitleHighlightInput.trim(),
-            subtitle: heroSubtitleInput.trim(),
+            badgeText: trimmedBadge,
+            titlePrefix: trimmedPrefix,
+            titleHighlight: trimmedHighlight,
+            subtitle: trimmedSubtitle,
           },
           heroHeader: {
-            badgeText: heroBadgeInput.trim(),
-            titlePrefix: heroTitlePrefixInput.trim(),
-            titleHighlight: heroTitleHighlightInput.trim(),
-            subtitle: heroSubtitleInput.trim(),
+            badgeText: trimmedBadge,
+            titlePrefix: trimmedPrefix,
+            titleHighlight: trimmedHighlight,
+            subtitle: trimmedSubtitle,
           },
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         playSound('success');
+        setSavedSettingsSnapshot((prev) =>
+          prev
+            ? {
+                ...prev,
+                hero: {
+                  badgeText: trimmedBadge,
+                  titlePrefix: trimmedPrefix,
+                  titleHighlight: trimmedHighlight,
+                  subtitle: trimmedSubtitle,
+                },
+              }
+            : prev
+        );
         showToast('Pengaturan Banner & Header Web berhasil disimpan!', 'success');
       } else {
         playSound('error');
@@ -1073,8 +1200,14 @@ export default function AdminPage() {
     showToast('Teks header direset ke bawaan sistem.', 'info');
   };
 
-  const handleSaveWelcomeScreen = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveWelcomeScreen = async (
+    e?: React.FormEvent,
+    enabledOverride?: boolean,
+    displayModeOverride?: 'once_per_session' | 'once_per_device'
+  ) => {
+    e?.preventDefault();
+    const targetEnabled = enabledOverride !== undefined ? enabledOverride : welcomeEnabled;
+    const targetDisplayMode = displayModeOverride !== undefined ? displayModeOverride : welcomeDisplayModeInput;
     setIsSavingWelcomeScreen(true);
     try {
       const res = await fetch('/api/admin/settings', {
@@ -1083,12 +1216,12 @@ export default function AdminPage() {
         body: JSON.stringify({
           section: 'welcomeScreen',
           data: {
-            enabled: welcomeEnabled,
-            displayMode: welcomeDisplayModeInput,
+            enabled: targetEnabled,
+            displayMode: targetDisplayMode,
           },
           welcomeScreen: {
-            enabled: welcomeEnabled,
-            displayMode: welcomeDisplayModeInput,
+            enabled: targetEnabled,
+            displayMode: targetDisplayMode,
           },
         }),
       });
@@ -1097,12 +1230,20 @@ export default function AdminPage() {
         playSound('success');
         if (typeof window !== 'undefined') {
           try {
-            localStorage.setItem('tmail_welcome_enabled', welcomeEnabled ? 'true' : 'false');
-            localStorage.setItem('tmail_welcome_mode', welcomeDisplayModeInput);
+            localStorage.setItem('tmail_welcome_enabled', targetEnabled ? 'true' : 'false');
+            localStorage.setItem('tmail_welcome_mode', targetDisplayMode);
           } catch {}
         }
+        setSavedSettingsSnapshot((prev) =>
+          prev
+            ? {
+                ...prev,
+                welcome: { enabled: targetEnabled, displayMode: targetDisplayMode },
+              }
+            : prev
+        );
         showToast(
-          welcomeEnabled
+          targetEnabled
             ? 'Loading Screen Welcome berhasil diaktifkan (ON)!'
             : 'Loading Screen Welcome berhasil dinonaktifkan (OFF)!',
           'success'
@@ -1119,8 +1260,9 @@ export default function AdminPage() {
     }
   };
 
-  const handleSaveCharacters = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveCharacters = async (e?: React.FormEvent, enabledOverride?: boolean) => {
+    e?.preventDefault();
+    const targetEnabled = enabledOverride !== undefined ? enabledOverride : charactersEnabled;
     setIsSavingCharacters(true);
     try {
       const res = await fetch('/api/admin/settings', {
@@ -1129,18 +1271,26 @@ export default function AdminPage() {
         body: JSON.stringify({
           section: 'characters',
           data: {
-            enabled: charactersEnabled,
+            enabled: targetEnabled,
           },
           characters: {
-            enabled: charactersEnabled,
+            enabled: targetEnabled,
           },
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         playSound('success');
+        setSavedSettingsSnapshot((prev) =>
+          prev
+            ? {
+                ...prev,
+                characters: { enabled: targetEnabled },
+              }
+            : prev
+        );
         showToast(
-          charactersEnabled
+          targetEnabled
             ? 'Karakter & Arena Web berhasil diaktifkan (ON)!'
             : 'Karakter & Arena Web berhasil dinonaktifkan (OFF)!',
           'success'
@@ -2081,7 +2231,33 @@ if (!empty($otpData['found'])) {
                   {activeNavMeta.label}
                 </span>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click');
+                    const next = !autoSaveAdminToggles;
+                    setAutoSaveAdminToggles(next);
+                    try {
+                      localStorage.setItem('tmail_admin_autosave', next ? 'true' : 'false');
+                    } catch {}
+                    showToast(
+                      next
+                        ? 'Mode Auto-Save AKTIF: perubahan ON/OFF langsung tersimpan.'
+                        : 'Mode Auto-Save NONAKTIF: klik Simpan manual setelah mengubah.',
+                      'info'
+                    );
+                  }}
+                  title="Jika aktif, tombol ON/OFF (Welcome, Karakter, Akses, Pengumuman) langsung tersimpan otomatis"
+                  className={`brutal-btn px-2 sm:px-2.5 py-1 text-[10px] font-mono-custom font-black flex items-center gap-1 cursor-pointer shadow-[1.5px_1.5px_0px_var(--shadow-color)] ${
+                    autoSaveAdminToggles
+                      ? 'bg-[var(--color-green)] text-white'
+                      : 'bg-white dark:bg-zinc-800 text-[var(--text-main)] hover:bg-zinc-100 dark:hover:bg-zinc-700'
+                  }`}
+                >
+                  <Zap className={`w-3 h-3 ${autoSaveAdminToggles ? 'fill-white' : ''}`} />
+                  <span>AUTO-SAVE {autoSaveAdminToggles ? 'ON' : 'OFF'}</span>
+                </button>
                 <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono-custom font-black px-2 py-1 bg-[#ecfdf5] dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-[var(--border-color)]">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 motion-pulse-dot" />
                   API ONLINE
@@ -2098,6 +2274,96 @@ if (!empty($otpData['found'])) {
                 </Link>
               </div>
             </div>
+
+            {/* UNSAVED CHANGES WARNING BANNER */}
+            {(() => {
+              if (!savedSettingsSnapshot) return null;
+              const dirtyMap: Record<'access' | 'hero' | 'welcome' | 'characters' | 'announcement', boolean> = {
+                access:
+                  accessEnabled !== savedSettingsSnapshot.access.enabled ||
+                  accessKeyInput.trim() !== savedSettingsSnapshot.access.key ||
+                  accessMessageInput.trim() !== savedSettingsSnapshot.access.message,
+                hero:
+                  heroBadgeInput.trim() !== savedSettingsSnapshot.hero.badgeText ||
+                  heroTitlePrefixInput.trim() !== savedSettingsSnapshot.hero.titlePrefix ||
+                  heroTitleHighlightInput.trim() !== savedSettingsSnapshot.hero.titleHighlight ||
+                  heroSubtitleInput.trim() !== savedSettingsSnapshot.hero.subtitle,
+                welcome:
+                  welcomeEnabled !== savedSettingsSnapshot.welcome.enabled ||
+                  welcomeDisplayModeInput !== savedSettingsSnapshot.welcome.displayMode,
+                characters: charactersEnabled !== savedSettingsSnapshot.characters.enabled,
+                announcement:
+                  announcementEnabled !== savedSettingsSnapshot.announcement.enabled ||
+                  announcementTagInput.trim() !== savedSettingsSnapshot.announcement.tag ||
+                  announcementTitleInput.trim() !== savedSettingsSnapshot.announcement.title ||
+                  announcementContentInput.trim() !== savedSettingsSnapshot.announcement.content ||
+                  announcementDisplayModeInput !== savedSettingsSnapshot.announcement.displayMode ||
+                  announcementButtonEnabled !== savedSettingsSnapshot.announcement.buttonEnabled ||
+                  announcementButtonTextInput.trim() !== savedSettingsSnapshot.announcement.buttonText ||
+                  announcementButtonLinkInput.trim() !== savedSettingsSnapshot.announcement.buttonLink,
+              };
+              const dirtyLabels: Record<keyof typeof dirtyMap, string> = {
+                access: 'Kode Akses',
+                hero: 'Banner & Header',
+                welcome: 'Welcome Screen',
+                characters: 'Karakter',
+                announcement: 'Pengumuman',
+              };
+              const dirtyKeys = (Object.keys(dirtyMap) as Array<keyof typeof dirtyMap>).filter((k) => dirtyMap[k]);
+              if (dirtyKeys.length === 0) return null;
+              const isCurrentDirty =
+                (activeSection === 'access' ||
+                  activeSection === 'hero' ||
+                  activeSection === 'welcome' ||
+                  activeSection === 'characters' ||
+                  activeSection === 'announcement') &&
+                dirtyMap[activeSection];
+              const isAnySaving =
+                isSavingAccess ||
+                isSavingHeroHeader ||
+                isSavingWelcomeScreen ||
+                isSavingCharacters ||
+                isSavingAnnouncement;
+
+              const handleQuickSaveDirty = async () => {
+                playSound('click');
+                const keysToSave = isCurrentDirty ? [activeSection as keyof typeof dirtyMap] : dirtyKeys;
+                for (const key of keysToSave) {
+                  if (key === 'access') await handleSaveAccess();
+                  else if (key === 'hero') await handleSaveHeroHeader();
+                  else if (key === 'welcome') await handleSaveWelcomeScreen();
+                  else if (key === 'characters') await handleSaveCharacters();
+                  else if (key === 'announcement') await handleSaveAnnouncement();
+                }
+              };
+
+              return (
+                <div className="mb-4 sm:mb-5 p-3 sm:p-3.5 bg-amber-100 dark:bg-amber-950/70 border-[2.5px] border-amber-500 shadow-[3px_3px_0px_var(--shadow-color)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 motion-scale-in">
+                  <div className="flex items-start sm:items-center gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-700 dark:text-amber-300 flex-shrink-0 mt-0.5 sm:mt-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono-custom font-black text-amber-950 dark:text-amber-100 uppercase">
+                        {isCurrentDirty
+                          ? 'Ada perubahan pengaturan yang belum disimpan!'
+                          : `${dirtyKeys.length} Pengaturan belum disimpan (${dirtyKeys.map((k) => dirtyLabels[k]).join(', ')})`}
+                      </p>
+                      <p className="text-[10px] font-mono-custom text-amber-800 dark:text-amber-300">
+                        Klik Simpan Sekarang agar perubahan langsung aktif ke website pengunjung.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isAnySaving}
+                    onClick={handleQuickSaveDirty}
+                    className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 py-1.5 text-[11px] font-mono-custom font-black flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0 self-end sm:self-auto cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{isAnySaving ? 'MENYIMPAN...' : isCurrentDirty ? 'SIMPAN SEKARANG' : 'SIMPAN SEMUA'}</span>
+                  </button>
+                </div>
+              );
+            })()}
             {/* 1. RINGKASAN STATUS SISTEM (DASHBOARD) */}
             {activeSection === 'dashboard' && (
               <div className="space-y-5 sm:space-y-6">
@@ -4192,7 +4458,14 @@ if (!empty($otpData['found'])) {
                     <input
                       type="checkbox"
                       checked={accessEnabled}
-                      onChange={(e) => setAccessEnabled(e.target.checked)}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        playSound('click');
+                        setAccessEnabled(next);
+                        if (autoSaveAdminToggles) {
+                          handleSaveAccess(undefined, next);
+                        }
+                      }}
                       className="w-4 h-4 accent-[var(--color-blue)]"
                     />
                     <span className="text-xs font-mono-custom font-black uppercase">
@@ -4409,8 +4682,12 @@ if (!empty($otpData['found'])) {
                       type="checkbox"
                       checked={welcomeEnabled}
                       onChange={(e) => {
+                        const next = e.target.checked;
                         playSound('click');
-                        setWelcomeEnabled(e.target.checked);
+                        setWelcomeEnabled(next);
+                        if (autoSaveAdminToggles) {
+                          handleSaveWelcomeScreen(undefined, next);
+                        }
                       }}
                       className="w-4 h-4 accent-[var(--color-green)]"
                     />
@@ -4432,6 +4709,9 @@ if (!empty($otpData['found'])) {
                         onClick={() => {
                           playSound('click');
                           setWelcomeEnabled(true);
+                          if (autoSaveAdminToggles) {
+                            handleSaveWelcomeScreen(undefined, true);
+                          }
                         }}
                         className={`p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
                           welcomeEnabled
@@ -4457,6 +4737,9 @@ if (!empty($otpData['found'])) {
                         onClick={() => {
                           playSound('click');
                           setWelcomeEnabled(false);
+                          if (autoSaveAdminToggles) {
+                            handleSaveWelcomeScreen(undefined, false);
+                          }
                         }}
                         className={`p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
                           !welcomeEnabled
@@ -4584,8 +4867,12 @@ if (!empty($otpData['found'])) {
                       type="checkbox"
                       checked={charactersEnabled}
                       onChange={(e) => {
+                        const next = e.target.checked;
                         playSound('click');
-                        setCharactersEnabled(e.target.checked);
+                        setCharactersEnabled(next);
+                        if (autoSaveAdminToggles) {
+                          handleSaveCharacters(undefined, next);
+                        }
                       }}
                       className="w-4 h-4 accent-pink-500"
                     />
@@ -4606,6 +4893,9 @@ if (!empty($otpData['found'])) {
                         onClick={() => {
                           playSound('click');
                           setCharactersEnabled(true);
+                          if (autoSaveAdminToggles) {
+                            handleSaveCharacters(undefined, true);
+                          }
                         }}
                         className={`p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
                           charactersEnabled
@@ -4631,6 +4921,9 @@ if (!empty($otpData['found'])) {
                         onClick={() => {
                           playSound('click');
                           setCharactersEnabled(false);
+                          if (autoSaveAdminToggles) {
+                            handleSaveCharacters(undefined, false);
+                          }
                         }}
                         className={`p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
                           !charactersEnabled
@@ -4689,7 +4982,14 @@ if (!empty($otpData['found'])) {
                     <input
                       type="checkbox"
                       checked={announcementEnabled}
-                      onChange={(e) => setAnnouncementEnabled(e.target.checked)}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        playSound('click');
+                        setAnnouncementEnabled(next);
+                        if (autoSaveAdminToggles) {
+                          handleSaveAnnouncement(undefined, next);
+                        }
+                      }}
                       className="w-4 h-4 accent-[var(--color-purple)]"
                     />
                     <span className="text-xs font-mono-custom font-black uppercase">

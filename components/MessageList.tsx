@@ -19,6 +19,7 @@ import {
   Check,
   Search,
   X,
+  Paperclip,
 } from 'lucide-react';
 import { EmailMessage } from './MessageReader';
 import { formatEmailBody, formatDateWIB, formatTimeAgo } from '@/lib/formatters';
@@ -34,6 +35,14 @@ interface MessageListProps {
   onDeleteMessage: (id: string) => void;
   onClearAll: () => void;
   onCopySuccess?: (message: string) => void;
+  onReadMessage?: () => void;
+}
+
+function formatAttachmentSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export default function MessageList({
@@ -44,20 +53,22 @@ export default function MessageList({
   onDeleteMessage,
   onClearAll,
   onCopySuccess,
+  onReadMessage,
 }: MessageListProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [copiedOtpMsgId, setCopiedOtpMsgId] = useState<string | null>(null);
+  const [copiedOtpKey, setCopiedOtpKey] = useState<string | null>(null);
   const [copiedLinkMsgId, setCopiedLinkMsgId] = useState<string | null>(null);
 
   const handleCopyOtp = async (msgId: string, otp: string) => {
     const ok = await copyToClipboard(otp);
     if (ok) {
+      const key = `${msgId}:${otp}`;
       playSound('success');
-      setCopiedOtpMsgId(msgId);
+      setCopiedOtpKey(key);
       onCopySuccess?.(`Kode OTP ${otp} berhasil disalin!`);
       setTimeout(() => {
-        setCopiedOtpMsgId((prev) => (prev === msgId ? null : prev));
+        setCopiedOtpKey((prev) => (prev === key ? null : prev));
       }, 2000);
     } else {
       playSound('error');
@@ -92,7 +103,11 @@ export default function MessageList({
 
   const toggleExpand = (id: string) => {
     playSound('click');
-    setExpandedId(expandedId === id ? null : id);
+    const willOpen = expandedId !== id;
+    setExpandedId(willOpen ? id : null);
+    if (willOpen) {
+      onReadMessage?.();
+    }
   };
 
   return (
@@ -272,13 +287,13 @@ export default function MessageList({
                             }}
                             style={{ touchAction: 'manipulation' }}
                             className={`inline-flex items-center gap-1 px-1.5 py-0.5 border border-[var(--border-color)] font-mono-custom font-black text-[9px] xs:text-[10px] cursor-pointer transition-colors ${
-                              copiedOtpMsgId === msg.id
+                              copiedOtpKey === `${msg.id}:${otpRes.otp}`
                                 ? 'bg-[var(--color-green)] text-white'
                                 : 'bg-[var(--color-yellow)] text-black hover:bg-yellow-300'
                             }`}
                             title="Klik untuk langsung menyalin kode OTP"
                           >
-                            {copiedOtpMsgId === msg.id ? (
+                            {copiedOtpKey === `${msg.id}:${otpRes.otp}` ? (
                               <>
                                 <Check className="w-2.5 h-2.5" />
                                 <span>OTP TERSALIN</span>
@@ -291,6 +306,15 @@ export default function MessageList({
                               </>
                             )}
                           </button>
+                        )}
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border border-sky-400 font-mono-custom font-black text-[9px] xs:text-[10px]"
+                            title={`${msg.attachments.length} file lampiran`}
+                          >
+                            <Paperclip className="w-2.5 h-2.5" />
+                            <span>{msg.attachments.length} LAMPIRAN</span>
+                          </span>
                         )}
                       </div>
                     </div>
@@ -336,51 +360,107 @@ export default function MessageList({
                   {/* Expanded Content View */}
                   {isExpanded && (
                     <div className="border-t-[2.5px] sm:border-t-[3px] border-[var(--border-color)] bg-[#f8fbff] dark:bg-zinc-950 p-3 xs:p-4 sm:p-5 space-y-3 sm:space-y-4">
-                      {/* OTP & Links Quick Extraction Callouts */}
-                      {(otpRes.found || linksRes.found) && (
+                      {/* OTP, Links & Attachments Callouts */}
+                      {(otpRes.found || linksRes.found || (msg.attachments && msg.attachments.length > 0)) && (
                         <div className="space-y-2">
                           {/* OTP Banner */}
                           {otpRes.found && otpRes.otp && (
-                            <div className="p-2.5 xs:p-3 bg-amber-50 dark:bg-amber-950/40 border-[2px] border-amber-400 dark:border-amber-600 flex flex-wrap items-center justify-between gap-2 shadow-[2px_2px_0px_var(--shadow-color)] motion-scale-in">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-6 h-6 bg-[var(--color-yellow)] text-black border border-[var(--border-color)] flex items-center justify-center flex-shrink-0 shadow-[1px_1px_0px_var(--shadow-color)]">
-                                  <Zap className="w-3.5 h-3.5 text-black fill-black" />
+                            <div className="p-2.5 xs:p-3 bg-amber-50 dark:bg-amber-950/40 border-[2px] border-amber-400 dark:border-amber-600 flex flex-col gap-2 shadow-[2px_2px_0px_var(--shadow-color)] motion-scale-in">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-6 h-6 bg-[var(--color-yellow)] text-black border border-[var(--border-color)] flex items-center justify-center flex-shrink-0 shadow-[1px_1px_0px_var(--shadow-color)]">
+                                    <Zap className="w-3.5 h-3.5 text-black fill-black" />
+                                  </div>
+                                  <div>
+                                    <span className="text-[9px] font-mono-custom font-black text-amber-700 dark:text-amber-300 uppercase block leading-none">
+                                      KODE OTP TERDETEKSI
+                                    </span>
+                                    <span className="font-mono-custom font-black text-sm xs:text-base text-black dark:text-white tracking-widest select-all">
+                                      {otpRes.otp}
+                                    </span>
+                                  </div>
                                 </div>
-                                <div>
-                                  <span className="text-[9px] font-mono-custom font-black text-amber-700 dark:text-amber-300 uppercase block leading-none">
-                                    KODE OTP TERDETEKSI
-                                  </span>
-                                  <span className="font-mono-custom font-black text-sm xs:text-base text-black dark:text-white tracking-widest select-all">
-                                    {otpRes.otp}
-                                  </span>
-                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopyOtp(msg.id, otpRes.otp!);
+                                  }}
+                                  style={{ touchAction: 'manipulation' }}
+                                  className={`brutal-btn px-3 py-1 text-xs font-mono-custom font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] transition-colors ${
+                                    copiedOtpKey === `${msg.id}:${otpRes.otp}`
+                                      ? 'bg-[var(--color-green)] text-white'
+                                      : 'bg-[var(--color-yellow)] text-black hover:bg-yellow-400'
+                                  }`}
+                                >
+                                  {copiedOtpKey === `${msg.id}:${otpRes.otp}` ? (
+                                    <>
+                                      <Check className="w-3 h-3" />
+                                      <span>TERSALIN!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3" />
+                                      <span>SALIN OTP</span>
+                                    </>
+                                  )}
+                                </button>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleCopyOtp(msg.id, otpRes.otp!);
-                                }}
-                                style={{ touchAction: 'manipulation' }}
-                                className={`brutal-btn px-3 py-1 text-xs font-mono-custom font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] transition-colors ${
-                                  copiedOtpMsgId === msg.id
-                                    ? 'bg-[var(--color-green)] text-white'
-                                    : 'bg-[var(--color-yellow)] text-black hover:bg-yellow-400'
-                                }`}
-                              >
-                                {copiedOtpMsgId === msg.id ? (
-                                  <>
-                                    <Check className="w-3 h-3" />
-                                    <span>TERSALIN!</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3 h-3" />
-                                    <span>SALIN OTP</span>
-                                  </>
-                                )}
-                              </button>
+                              {otpRes.allCandidates.length > 1 && (
+                                <div className="pt-1.5 border-t border-dashed border-amber-400/80 dark:border-amber-600/80 flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[9px] font-mono-custom font-black text-amber-800 dark:text-amber-300 uppercase mr-0.5">
+                                    KANDIDAT LAIN:
+                                  </span>
+                                  {otpRes.allCandidates.slice(1).map((cand) => {
+                                    const isCandCopied = copiedOtpKey === `${msg.id}:${cand}`;
+                                    return (
+                                      <button
+                                        key={cand}
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleCopyOtp(msg.id, cand);
+                                        }}
+                                        style={{ touchAction: 'manipulation' }}
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 border border-[var(--border-color)] text-[10px] font-mono-custom font-black cursor-pointer transition-colors ${
+                                          isCandCopied
+                                            ? 'bg-[var(--color-green)] text-white'
+                                            : 'bg-white dark:bg-zinc-900 text-black dark:text-white hover:bg-[var(--color-yellow)] hover:text-black'
+                                        }`}
+                                        title={`Salin kandidat kode ${cand}`}
+                                      >
+                                        {isCandCopied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+                                        <span>{isCandCopied ? 'TERSALIN' : cand}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Attachments Summary Callout */}
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <div className="p-2.5 bg-sky-50 dark:bg-sky-950/30 border-[2px] border-sky-400 dark:border-sky-600 space-y-1.5 shadow-[2px_2px_0px_var(--shadow-color)]">
+                              <div className="flex items-center gap-1.5 text-[10px] font-mono-custom font-black text-sky-900 dark:text-sky-200 uppercase">
+                                <Paperclip className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                                <span>{msg.attachments.length} LAMPIRAN TERDETEKSI</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {msg.attachments.map((att, idx) => (
+                                  <span
+                                    key={`${att.filename}-${idx}`}
+                                    className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-[10px] font-mono-custom font-bold text-[var(--text-main)]"
+                                  >
+                                    <span className="truncate max-w-[180px]">{att.filename || 'file'}</span>
+                                    <span className="text-[9px] text-[var(--text-muted)]">
+                                      ({formatAttachmentSize(att.size)})
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
                             </div>
                           )}
 

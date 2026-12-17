@@ -17,6 +17,7 @@ import { generateRandomPrefix } from '@/lib/generator';
 import { playSound, unlockAudio, getSoundEnabled, setSoundEnabled } from '@/lib/sound';
 import { isDarkModeActive, applyTheme, initThemeListener } from '@/lib/theme';
 import { copyToClipboard } from '@/lib/clipboard';
+import { extractOtp } from '@/lib/otpParser';
 
 const AUTO_SYNC_INTERVAL = 3; // 3 Detik Realtime
 
@@ -54,6 +55,9 @@ export default function MainMailView({
   const [hideCharactersLocally, setHideCharactersLocally] = useState<boolean>(false);
   const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState<boolean>(false);
   const [emailHistory, setEmailHistory] = useState<string[]>([]);
+  const [pinnedEmails, setPinnedEmails] = useState<string[]>([]);
+  const [tabAlertTitle, setTabAlertTitle] = useState<string | null>(null);
+  const pinnedEmailsRef = useRef<string[]>([]);
 
   // Sound Notification State (Default: ON, immediately synchronized with localStorage)
   const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => {
@@ -194,12 +198,30 @@ export default function MainMailView({
     // Inisialisasi preferensi karakter lokal & riwayat email
     try {
       setHideCharactersLocally(localStorage.getItem('tmail_hide_characters') === 'true');
+      let loadedPinned: string[] = [];
+      const savedPinned = localStorage.getItem('tmail_pinned_emails');
+      if (savedPinned) {
+        const parsedPinned = JSON.parse(savedPinned);
+        if (Array.isArray(parsedPinned)) {
+          loadedPinned = parsedPinned.filter((item) => typeof item === 'string' && item.includes('@'));
+          setPinnedEmails(loadedPinned);
+          pinnedEmailsRef.current = loadedPinned;
+        }
+      }
       const savedHistory = localStorage.getItem('tmail_email_history');
       if (savedHistory) {
         const parsed = JSON.parse(savedHistory);
         if (Array.isArray(parsed)) {
-          setEmailHistory(parsed.filter((item) => typeof item === 'string' && item.includes('@')).slice(0, 8));
+          const validHistory = parsed.filter((item) => typeof item === 'string' && item.includes('@'));
+          const pinnedSet = new Set(loadedPinned.map((p) => p.toLowerCase()));
+          const pinnedPart = loadedPinned.concat(
+            validHistory.filter((item) => pinnedSet.has(item.toLowerCase()) && !loadedPinned.some((p) => p.toLowerCase() === item.toLowerCase()))
+          );
+          const unpinnedPart = validHistory.filter((item) => !pinnedSet.has(item.toLowerCase())).slice(0, 8);
+          setEmailHistory([...pinnedPart, ...unpinnedPart]);
         }
+      } else if (loadedPinned.length > 0) {
+        setEmailHistory(loadedPinned);
       }
     } catch {}
 
@@ -252,10 +274,37 @@ export default function MainMailView({
     );
   };
 
+  useEffect(() => {
+    pinnedEmailsRef.current = pinnedEmails;
+  }, [pinnedEmails]);
+
+  // Dynamic Tab Title Alert & Reset on Focus
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = tabAlertTitle || `${appName} | Personal Temp Mail`;
+  }, [tabAlertTitle, appName]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setTabAlertTitle(null);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
   const recordEmailHistory = useCallback((emailAddr: string) => {
     if (!emailAddr || !emailAddr.includes('@')) return;
     setEmailHistory((prev) => {
-      const next = [emailAddr, ...prev.filter((e) => e.toLowerCase() !== emailAddr.toLowerCase())].slice(0, 8);
+      const cleaned = [emailAddr, ...prev.filter((e) => e.toLowerCase() !== emailAddr.toLowerCase())];
+      const pinnedSet = new Set(pinnedEmailsRef.current.map((e) => e.toLowerCase()));
+      const pinnedPart = cleaned.filter((e) => pinnedSet.has(e.toLowerCase()));
+      const unpinnedPart = cleaned.filter((e) => !pinnedSet.has(e.toLowerCase())).slice(0, 8);
+      const next = [...pinnedPart, ...unpinnedPart];
       try {
         localStorage.setItem('tmail_email_history', JSON.stringify(next));
       } catch {}
@@ -604,6 +653,17 @@ export default function MainMailView({
             if (fetchedMessages.length > previousCountRef.current) {
               hasNewMail = true;
               const newCount = fetchedMessages.length - previousCountRef.current;
+              const latestMsg = fetchedMessages[0];
+              if (latestMsg) {
+                const otpRes = extractOtp(latestMsg.bodyText || '', latestMsg.bodyHtml || '', latestMsg.subject || '');
+                if (otpRes.found && otpRes.otp) {
+                  setTabAlertTitle(`[OTP: ${otpRes.otp}] • ${appName}`);
+                } else {
+                  setTabAlertTitle(`(${newCount}) Pesan Baru • ${appName}`);
+                }
+              } else {
+                setTabAlertTitle(`(${newCount}) Pesan Baru • ${appName}`);
+              }
               showToast(`Ada ${newCount} pesan baru diterima!`, 'info');
               if (isSoundEnabledRef.current) {
                 playSound('notification');
@@ -709,6 +769,7 @@ export default function MainMailView({
     localStorage.setItem('tmail_address', newEmail);
     recordEmailHistory(newEmail);
     setSelectedMessage(null);
+    setTabAlertTitle(null);
     showToast('Alamat email acak baru dibuat!');
   };
 
@@ -732,6 +793,7 @@ export default function MainMailView({
     localStorage.setItem('tmail_address', newEmail);
     recordEmailHistory(newEmail);
     setSelectedMessage(null);
+    setTabAlertTitle(null);
 
     if (isVip) {
       showToast(`Domain VIP @${matched} Terpilih! Nikmati pengalaman eksklusif.`, 'success');
@@ -764,6 +826,7 @@ export default function MainMailView({
     localStorage.setItem('tmail_address', newEmail);
     recordEmailHistory(newEmail);
     setSelectedMessage(null);
+    setTabAlertTitle(null);
 
     if (isVip) {
       showToast(`Domain VIP @${validDomain} Terpilih! Email aktif: ${newEmail}`, 'success');
@@ -791,17 +854,45 @@ export default function MainMailView({
     localStorage.setItem('tmail_address', historyEmail);
     recordEmailHistory(historyEmail);
     setSelectedMessage(null);
+    setTabAlertTitle(null);
     showToast(`Beralih ke: ${historyEmail}`, 'info');
+  };
+
+  const handleTogglePinEmail = (emailAddr: string) => {
+    if (!emailAddr || !emailAddr.includes('@')) return;
+    playSound('pop');
+    const exists = pinnedEmails.some((e) => e.toLowerCase() === emailAddr.toLowerCase());
+    const nextPinned = exists
+      ? pinnedEmails.filter((e) => e.toLowerCase() !== emailAddr.toLowerCase())
+      : [emailAddr, ...pinnedEmails];
+    setPinnedEmails(nextPinned);
+    pinnedEmailsRef.current = nextPinned;
+    try {
+      localStorage.setItem('tmail_pinned_emails', JSON.stringify(nextPinned));
+    } catch {}
+    showToast(
+      exists ? 'Pin alamat email dilepas.' : 'Alamat email disematkan ke daftar atas!',
+      'info'
+    );
   };
 
   const handleClearHistory = () => {
     playSound('delete');
-    const next = currentEmail ? [currentEmail] : [];
+    const pinnedSet = new Set(pinnedEmails.map((e) => e.toLowerCase()));
+    const keptPinned = emailHistory.filter((e) => pinnedSet.has(e.toLowerCase()));
+    const next = currentEmail
+      ? [currentEmail, ...keptPinned.filter((e) => e.toLowerCase() !== currentEmail.toLowerCase())]
+      : keptPinned;
     setEmailHistory(next);
     try {
       localStorage.setItem('tmail_email_history', JSON.stringify(next));
     } catch {}
-    showToast('Riwayat alamat email dibersihkan.', 'info');
+    showToast(
+      keptPinned.length > 0
+        ? 'Riwayat non-pin dibersihkan (email ter-pin dipertahankan).'
+        : 'Riwayat alamat email dibersihkan.',
+      'info'
+    );
   };
 
   const handleCopyEmail = async (text: string) => {
@@ -872,6 +963,7 @@ export default function MainMailView({
       if (res.ok) {
         setMessages([]);
         setSelectedMessage(null);
+        setTabAlertTitle(null);
         showToast('Semua pesan berhasil dibersihkan');
       }
     } catch (err) {
@@ -937,7 +1029,9 @@ export default function MainMailView({
             heroHeader={heroHeader}
             showCharacters={effectiveCharactersEnabled}
             emailHistory={emailHistory}
+            pinnedEmails={pinnedEmails}
             onSelectHistoryEmail={handleSelectHistoryEmail}
+            onTogglePinEmail={handleTogglePinEmail}
             onClearHistory={handleClearHistory}
             onOpenQrModal={() => {
               playSound('pop');
@@ -961,11 +1055,16 @@ export default function MainMailView({
             onSelectMessageForSplit={(msg) => {
               playSound('click');
               setSelectedMessage(msg);
+              setTabAlertTitle(null);
               setActiveView('split');
             }}
             onDeleteMessage={handleDeleteMessage}
             onClearAll={handleClearAll}
-            onCopySuccess={(msg) => showToast(msg, 'success')}
+            onCopySuccess={(msg) => {
+              setTabAlertTitle(null);
+              showToast(msg, 'success');
+            }}
+            onReadMessage={() => setTabAlertTitle(null)}
           />
 
           {/* Footer Branding */}
@@ -994,6 +1093,7 @@ export default function MainMailView({
           onSelectMessage={(msg) => {
             playSound('click');
             setSelectedMessage(msg);
+            setTabAlertTitle(null);
           }}
           onBackToHome={() => {
             playSound('click');

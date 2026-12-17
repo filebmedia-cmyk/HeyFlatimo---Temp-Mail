@@ -23,6 +23,7 @@ import {
   UserCheck,
   X,
   History,
+  Pin,
   ChevronDown,
   Trash2,
 } from 'lucide-react';
@@ -654,7 +655,9 @@ interface EmailCardProps {
   onOpenQrModal?: () => void;
   showCharacters?: boolean;
   emailHistory?: string[];
+  pinnedEmails?: string[];
   onSelectHistoryEmail?: (email: string) => void;
+  onTogglePinEmail?: (email: string) => void;
   onClearHistory?: () => void;
   heroHeader?: {
     badgeText?: string;
@@ -686,7 +689,9 @@ export default function EmailCard({
   onOpenQrModal,
   showCharacters = true,
   emailHistory = [],
+  pinnedEmails = [],
   onSelectHistoryEmail,
+  onTogglePinEmail,
   onClearHistory,
   heroHeader,
 }: EmailCardProps) {
@@ -1885,30 +1890,67 @@ export default function EmailCard({
                     </button>
                   )}
                 </div>
-                <div className="max-h-52 overflow-y-auto space-y-1">
-                  {emailHistory.map((item) => {
-                    const isCurrent = item.toLowerCase() === currentEmail.toLowerCase();
-                    return (
-                      <button
-                        key={item}
-                        type="button"
-                        onClick={() => {
-                          onSelectHistoryEmail(item);
-                          setIsHistoryOpen(false);
-                        }}
-                        className={`w-full text-left px-2.5 py-1.5 text-[11px] font-mono-custom font-bold truncate border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                          isCurrent
-                            ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] font-black'
-                            : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                        }`}
-                      >
-                        <span className="truncate">{item}</span>
-                        {isCurrent && (
-                          <span className="text-[9px] bg-black text-white px-1 py-0.2 flex-shrink-0">AKTIF</span>
-                        )}
-                      </button>
-                    );
-                  })}
+                <div className="max-h-56 overflow-y-auto space-y-1">
+                  {(() => {
+                    const pinnedSet = new Set(pinnedEmails.map((p) => p.toLowerCase()));
+                    const sortedHistory = [...emailHistory].sort((a, b) => {
+                      const aPinned = pinnedSet.has(a.toLowerCase()) ? 0 : 1;
+                      const bPinned = pinnedSet.has(b.toLowerCase()) ? 0 : 1;
+                      return aPinned - bPinned;
+                    });
+                    return sortedHistory.map((item) => {
+                      const isCurrent = item.toLowerCase() === currentEmail.toLowerCase();
+                      const isPinned = pinnedSet.has(item.toLowerCase());
+                      return (
+                        <div
+                          key={item}
+                          className={`w-full border transition-colors flex items-center justify-between gap-1 ${
+                            isCurrent
+                              ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] font-black'
+                              : isPinned
+                              ? 'bg-amber-50 dark:bg-amber-950/30 text-[var(--text-main)] border-amber-400/70 hover:border-[var(--border-color)]'
+                              : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectHistoryEmail(item);
+                              setIsHistoryOpen(false);
+                            }}
+                            className="flex-1 min-w-0 text-left px-2.5 py-1.5 text-[11px] font-mono-custom font-bold truncate cursor-pointer flex items-center gap-1.5"
+                          >
+                            {isPinned && (
+                              <span className="text-[9px] font-black bg-[var(--color-orange)] text-white px-1 py-0.5 border border-[var(--border-color)] flex-shrink-0">
+                                PIN
+                              </span>
+                            )}
+                            <span className="truncate">{item}</span>
+                            {isCurrent && (
+                              <span className="text-[9px] bg-black text-white px-1 py-0.5 flex-shrink-0">AKTIF</span>
+                            )}
+                          </button>
+                          {onTogglePinEmail && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePinEmail(item);
+                              }}
+                              title={isPinned ? 'Lepas pin email ini' : 'Pin email ini ke atas'}
+                              className={`p-1.5 mr-1 cursor-pointer transition-colors flex-shrink-0 ${
+                                isPinned
+                                  ? 'text-[var(--color-orange)] hover:bg-black/10 dark:hover:bg-white/10'
+                                  : 'text-[var(--text-muted)] hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                              }`}
+                            >
+                              <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
               </div>
             )}
