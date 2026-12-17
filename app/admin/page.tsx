@@ -2492,6 +2492,11 @@ if (!empty($otpData['found'])) {
                   {/* TERMINAL LOG VIEWPORT (2 Modes: Compact 1-Baris Klasik vs Lengkap Wrap) */}
                   <div
                     ref={terminalLogContainerRef}
+                    style={
+                      logViewMode === 'compact'
+                        ? { touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }
+                        : { WebkitOverflowScrolling: 'touch' }
+                    }
                     className={`p-2.5 sm:p-3 bg-[#070a12] text-zinc-200 font-mono text-[11px] sm:text-xs h-[480px] max-h-[65vh] overflow-y-auto select-text scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent ${
                       logViewMode === 'wrap'
                         ? 'overflow-x-hidden space-y-2'
@@ -2571,7 +2576,7 @@ if (!empty($otpData['found'])) {
                             className={`group rounded hover:bg-white/[0.08] border hover:border-emerald-500/40 dark:hover:shadow-[0_0_14px_rgba(16,185,129,0.18)] transition-all duration-150 font-mono ${
                               isWrapMode
                                 ? 'flex flex-col gap-1.5 py-2 px-2.5 bg-white/[0.02] border-zinc-800/80 leading-relaxed whitespace-normal'
-                                : 'whitespace-nowrap flex items-center gap-2 py-1 px-2 border-transparent leading-tight'
+                                : 'w-max min-w-full whitespace-nowrap flex items-center gap-2 py-1 px-2 border-transparent leading-tight'
                             }`}
                           >
                             {/* Meta Wrapper (Top row in Wrap mode, inline in Compact mode) */}
@@ -2634,7 +2639,7 @@ if (!empty($otpData['found'])) {
                               className={
                                 isWrapMode
                                   ? 'flex flex-wrap items-center gap-1.5 whitespace-normal break-words'
-                                  : 'flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden text-ellipsis'
+                                  : 'flex items-center gap-1.5 flex-1 whitespace-nowrap'
                               }
                             >
                               {log.action === 'generate' && (
@@ -2647,13 +2652,13 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'email_in' && (
-                                <div className={`flex items-center gap-1.5 min-w-0 ${isWrapMode ? 'flex-wrap' : ''}`}>
+                                <div className={`flex items-center gap-1.5 ${isWrapMode ? 'flex-wrap min-w-0' : ''}`}>
                                   <span className="text-zinc-400">Email Masuk:</span>
                                   <span className={`text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm ${isWrapMode ? 'break-all' : ''}`}>
                                     {log.email}
                                   </span>
                                   <span className={`text-zinc-600 ${isWrapMode ? 'hidden sm:inline' : ''}`}>|</span>
-                                  <span className={`text-zinc-300 ${isWrapMode ? 'break-words' : 'truncate max-w-xs'}`}>{log.message}</span>
+                                  <span className={`text-zinc-300 ${isWrapMode ? 'break-words' : ''}`}>{log.message}</span>
                                   {log.otp && (
                                     <>
                                       <span className="bg-emerald-400 text-black px-1.5 py-0.2 rounded font-black tracking-widest text-[11px] font-mono shadow-[0_0_12px_rgba(52,211,153,0.85)] animate-pulse flex-shrink-0">
@@ -2663,7 +2668,7 @@ if (!empty($otpData['found'])) {
                                     </>
                                   )}
                                   {log.link && (
-                                    <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : 'truncate max-w-xs'}`} title={log.link}>
+                                    <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : ''}`} title={log.link}>
                                       {log.link}
                                     </span>
                                   )}
@@ -2691,7 +2696,7 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'links' && (
-                                <div className={`flex items-center gap-1.5 min-w-0 ${isWrapMode ? 'flex-wrap' : ''}`}>
+                                <div className={`flex items-center gap-1.5 ${isWrapMode ? 'flex-wrap min-w-0' : ''}`}>
                                   <span className="text-zinc-400">Target:</span>
                                   <span className={`text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm ${isWrapMode ? 'break-all' : ''}`}>
                                     {log.email}
@@ -2699,7 +2704,7 @@ if (!empty($otpData['found'])) {
                                   <span className={`text-zinc-600 ${isWrapMode ? 'hidden sm:inline' : ''}`}>|</span>
                                   {log.link ? (
                                     <>
-                                      <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : 'truncate max-w-xs'}`} title={log.link}>
+                                      <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : ''}`} title={log.link}>
                                         {log.link}
                                       </span>
                                       <span className="text-emerald-400 font-bold text-[10px] flex-shrink-0 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)]">[FOUND ✅]</span>
@@ -2711,13 +2716,13 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'inbox' && (
-                                <div className={`flex items-center gap-1.5 min-w-0 ${isWrapMode ? 'flex-wrap' : ''}`}>
+                                <div className={`flex items-center gap-1.5 ${isWrapMode ? 'flex-wrap min-w-0' : ''}`}>
                                   <span className="text-zinc-400">Target:</span>
                                   <span className={`text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm ${isWrapMode ? 'break-all' : ''}`}>
                                     {log.email}
                                   </span>
                                   <span className={`text-zinc-600 ${isWrapMode ? 'hidden sm:inline' : ''}`}>|</span>
-                                  <span className={`text-zinc-300 ${isWrapMode ? 'break-words' : 'truncate max-w-[200px]'}`}>{log.message}</span>
+                                  <span className={`text-zinc-300 ${isWrapMode ? 'break-words' : ''}`}>{log.message}</span>
                                   {log.otp && (
                                     <>
                                       <span className="bg-emerald-400 text-black px-1.5 py-0.2 rounded font-black tracking-widest text-[11px] font-mono shadow-[0_0_12px_rgba(52,211,153,0.85)] animate-pulse flex-shrink-0">
@@ -2727,7 +2732,7 @@ if (!empty($otpData['found'])) {
                                     </>
                                   )}
                                   {log.link && (
-                                    <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : 'truncate max-w-xs'}`} title={log.link}>
+                                    <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : ''}`} title={log.link}>
                                       {log.link}
                                     </span>
                                   )}
