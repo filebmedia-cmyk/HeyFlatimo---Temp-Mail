@@ -104,6 +104,7 @@ export default function SplitInbox({
 
           {/* Refresh button */}
           <button
+            type="button"
             onClick={onRefresh}
             disabled={isRefreshing}
             className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 w-8 h-8 xs:w-9 xs:h-9 sm:w-9 sm:h-9 flex items-center justify-center group shadow-[2px_2px_0px_var(--shadow-color)]"

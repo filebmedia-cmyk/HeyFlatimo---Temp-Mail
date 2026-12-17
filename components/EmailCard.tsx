@@ -1886,6 +1886,7 @@ export default function EmailCard({
         {/* Tombol REFRESH MANUAL (Ditampilkan di toolbar saat mode karakter nonaktif) */}
         {!showCharacters && (
           <button
+            type="button"
             onClick={onRefresh}
             disabled={isRefreshing}
             className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
@@ -2033,12 +2034,12 @@ export default function EmailCard({
 
         {/* Telegraph Warning Notification: Muzan Counter-Attack (2 Baris Terstruktur, Bebas Dempet) */}
         {isMuzanWarning && !isBossKO && (
-          <div
-            onClick={handleParryHero}
-            className="absolute -top-1 xs:top-0 sm:top-1 left-0 right-0 z-40 flex justify-center pointer-events-auto cursor-pointer px-2 select-none"
-            title="Klik sekarang untuk Tangkis (Parry)!"
-          >
-            <div className="bg-red-600 dark:bg-red-700 text-white border-2 border-black shadow-[3px_3px_0px_#000] px-3 py-1.5 xs:px-4 xs:py-2 flex flex-col items-center gap-1 xs:gap-1.5 max-w-[95vw] sm:max-w-md hover:bg-red-700 active:scale-95 transition-transform">
+          <div className="absolute -top-1 xs:top-0 sm:top-1 left-0 right-0 z-40 flex justify-center pointer-events-none px-2 select-none">
+            <div
+              onClick={handleParryHero}
+              title="Klik sekarang untuk Tangkis (Parry)!"
+              className="pointer-events-auto cursor-pointer bg-red-600 dark:bg-red-700 text-white border-2 border-black shadow-[3px_3px_0px_#000] px-3 py-1.5 xs:px-4 xs:py-2 flex flex-col items-center gap-1 xs:gap-1.5 max-w-[95vw] sm:max-w-md hover:bg-red-700 active:scale-95 transition-transform"
+            >
               {/* Baris 1: Status Peringatan & Petunjuk Aksi Tangkis */}
               <div className="flex items-center justify-center gap-1.5 xs:gap-2 w-full">
                 <span className="font-pixel text-[6px] xs:text-[7px] bg-yellow-400 text-black px-1.5 py-0.5 border border-black font-black animate-pulse shadow-[1px_1px_0px_#000]">
@@ -2633,9 +2634,10 @@ export default function EmailCard({
 
           {/* 2. UJUNG KANAN: Manual Refresh Button */}
           <button
+            type="button"
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0 ml-auto"
+            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0 ml-auto relative z-30"
             title="Refresh Inbox Manual"
           >
             <RefreshCw

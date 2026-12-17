@@ -474,14 +474,39 @@ export default function MainMailView({
 
   // 3. Fetch Inbox Messages
   const isFetchingRef = useRef(false);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const refreshSpinnerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const fetchMessages = useCallback(
     async (emailToFetch: string, isSilent = false) => {
-      if (!emailToFetch) return;
-      if (isFetchingRef.current) return;
+      if (!emailToFetch) {
+        if (!isSilent) {
+          showToast('Alamat email belum tersedia. Silakan pilih domain terlebih dahulu.', 'error');
+        }
+        return;
+      }
 
+      if (isFetchingRef.current) {
+        if (isSilent) return;
+        // Manual refresh supersedes any in-flight silent auto-sync request
+        try {
+          fetchAbortRef.current?.abort();
+        } catch {}
+      }
+
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
       isFetchingRef.current = true;
-      if (!isSilent) setIsRefreshing(true);
+
+      if (!isSilent) {
+        if (refreshSpinnerTimeoutRef.current) {
+          clearTimeout(refreshSpinnerTimeoutRef.current);
+          refreshSpinnerTimeoutRef.current = null;
+        }
+        setIsRefreshing(true);
+      }
+
+      const startedAt = Date.now();
 
       try {
         const vipToken = typeof window !== 'undefined' ? sessionStorage.getItem('tmail_vip_token') || '' : '';
@@ -490,9 +515,15 @@ export default function MainMailView({
         if (vipToken) headers['x-vip-token'] = vipToken;
         if (accessToken) headers['x-access-token'] = accessToken;
 
-        const res = await fetch(`/api/messages?email=${encodeURIComponent(emailToFetch)}`, {
-          headers,
-        });
+        const cacheBust = !isSilent ? `&_t=${Date.now()}` : '';
+        const res = await fetch(
+          `/api/messages?email=${encodeURIComponent(emailToFetch)}${cacheBust}`,
+          {
+            headers,
+            cache: 'no-store',
+            signal: controller.signal,
+          }
+        );
         const result = await res.json();
 
         if (res.status === 403) {
@@ -515,13 +546,22 @@ export default function MainMailView({
           }
         }
 
+        if (!res.ok) {
+          if (!isSilent) {
+            showToast(result?.error || 'Gagal menyinkronkan inbox. Coba lagi.', 'error');
+          }
+          return;
+        }
+
         if (result.success && Array.isArray(result.data)) {
           const fetchedMessages: EmailMessage[] = result.data;
           setMessages(fetchedMessages);
 
+          let hasNewMail = false;
           // Jika ada pesan baru masuk setelah inisialisasi awal, bunyikan alert visual dan suara jika diizinkan
           if (hasInitialFetchDoneRef.current) {
             if (fetchedMessages.length > previousCountRef.current) {
+              hasNewMail = true;
               const newCount = fetchedMessages.length - previousCountRef.current;
               showToast(`Ada ${newCount} pesan baru diterima!`, 'info');
               if (isSoundEnabledRef.current) {
@@ -533,19 +573,42 @@ export default function MainMailView({
           }
           previousCountRef.current = fetchedMessages.length;
 
+          if (!isSilent && !hasNewMail) {
+            showToast(
+              fetchedMessages.length > 0
+                ? `Inbox disinkronkan (${fetchedMessages.length} pesan).`
+                : 'Inbox disinkronkan — belum ada pesan baru.',
+              'info'
+            );
+          }
+
           // Perbarui selected message secara fungsional tanpa memicu re-trigger dependency
           setSelectedMessage((prev) => {
             if (!prev) return null;
             const updated = fetchedMessages.find((m) => m.id === prev.id);
             return updated || prev;
           });
+        } else if (!isSilent) {
+          showToast('Gagal memuat data inbox dari server.', 'error');
         }
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
         console.error('Error fetching messages:', err);
-      } finally {
-        isFetchingRef.current = false;
         if (!isSilent) {
-          setTimeout(() => setIsRefreshing(false), 400);
+          showToast('Koneksi gagal saat menyinkronkan inbox.', 'error');
+        }
+      } finally {
+        if (fetchAbortRef.current === controller) {
+          isFetchingRef.current = false;
+          fetchAbortRef.current = null;
+        }
+        if (!isSilent) {
+          const elapsed = Date.now() - startedAt;
+          const remaining = Math.max(0, 450 - elapsed);
+          refreshSpinnerTimeoutRef.current = setTimeout(() => {
+            setIsRefreshing(false);
+            refreshSpinnerTimeoutRef.current = null;
+          }, remaining);
         }
       }
     },

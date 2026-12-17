@@ -175,12 +175,19 @@ export async function GET(req: NextRequest) {
       } catch {}
     }
 
-    return NextResponse.json({
-      success: true,
-      count: formattedMessages.length,
-      data: formattedMessages,
-      messages: formattedMessages,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        count: formattedMessages.length,
+        data: formattedMessages,
+        messages: formattedMessages,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        },
+      }
+    );
   } catch (error: any) {
     console.warn('MongoDB connection note:', error.message);
     return NextResponse.json({
