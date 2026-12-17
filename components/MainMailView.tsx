@@ -938,8 +938,6 @@ export default function MainMailView({
           <MessageList
             messages={messages}
             currentEmail={currentEmail}
-            onRefresh={handleManualRefresh}
-            isRefreshing={isRefreshing}
             onOpenSplitView={() => {
               playSound('click');
               if (typeof window !== 'undefined' && window.innerWidth >= 768) {

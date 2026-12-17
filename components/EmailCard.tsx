@@ -1972,23 +1972,25 @@ export default function EmailCard({
           </button>
         )}
 
-        {/* Tombol REFRESH MANUAL (Konsisten di Toolbar) */}
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
-          title="Refresh Inbox Manual"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
-              isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
-            }`}
-          />
-          <span className="font-mono-custom font-bold">
-            {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
-          </span>
-        </button>
+        {/* Tombol REFRESH MANUAL (Ditampilkan di toolbar saat mode karakter nonaktif) */}
+        {!showCharacters && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
+            title="Refresh Inbox Manual"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
+                isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
+              }`}
+            />
+            <span className="font-mono-custom font-bold">
+              {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
+            </span>
+          </button>
+        )}
 
         {/* Animated Custom Domain Dropdown */}
         {availableDomains.length >= 1 && (
@@ -2718,6 +2720,25 @@ export default function EmailCard({
               </div>
             </div>
           </div>
+
+          {/* 2. UJUNG KANAN: Manual Refresh Button */}
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0 ml-auto relative z-30"
+            title="Refresh Inbox Manual"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
+                isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
+              }`}
+            />
+            <span className="hidden xs:inline font-mono-custom font-bold">
+              {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
+            </span>
+            <span className="xs:hidden">SYNC</span>
+          </button>
         </div>
       </div>
       </>

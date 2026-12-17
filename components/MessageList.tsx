@@ -17,7 +17,6 @@ import {
   ArrowUpRight,
   Copy,
   Check,
-  RefreshCw,
   Search,
   X,
 } from 'lucide-react';
@@ -29,8 +28,6 @@ import { playSound } from '@/lib/sound';
 interface MessageListProps {
   messages: EmailMessage[];
   currentEmail: string;
-  onRefresh?: () => void;
-  isRefreshing?: boolean;
   onOpenSplitView: () => void;
   onSelectMessageForSplit: (message: EmailMessage) => void;
   onDeleteMessage: (id: string) => void;
@@ -40,8 +37,6 @@ interface MessageListProps {
 export default function MessageList({
   messages,
   currentEmail,
-  onRefresh,
-  isRefreshing = false,
   onOpenSplitView,
   onSelectMessageForSplit,
   onDeleteMessage,
@@ -108,22 +103,6 @@ export default function MessageList({
                 </button>
               )}
             </div>
-          )}
-
-          {onRefresh && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-2 py-1 sm:py-1.5 text-[10px] xs:text-[11px] font-bold font-mono-custom flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-              title="Refresh Inbox"
-            >
-              <RefreshCw
-                className={`w-3 h-3 xs:w-3.5 xs:h-3.5 flex-shrink-0 ${
-                  isRefreshing ? 'animate-spin-fast' : ''
-                }`}
-              />
-            </button>
           )}
 
           {messages.length > 0 && (
