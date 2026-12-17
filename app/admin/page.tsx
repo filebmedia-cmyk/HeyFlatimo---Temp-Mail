@@ -56,6 +56,7 @@ import {
 import Toast from '@/components/Toast';
 import { playSound, getSoundEnabled, setSoundEnabled, unlockAudio } from '@/lib/sound';
 import { isDarkModeActive, applyTheme, initThemeListener } from '@/lib/theme';
+import { copyToClipboard } from '@/lib/clipboard';
 
 export interface ApiKeyItem {
   id: string;
@@ -513,14 +514,19 @@ export default function AdminPage() {
     }
   };
 
-  const handleCopyLogLine = (log: BotLogItem) => {
-    playSound('success');
+  const handleCopyLogLine = async (log: BotLogItem) => {
     const clientSnippet = log.action === 'email_in' || log.keyName === 'Incoming Mail Server' ? '' : ` [${log.keyName || 'Master'} | ${log.ip}]`;
     const textToCopy = `[${formatLogTime(log.createdAt)}] [${log.action.toUpperCase()}]${clientSnippet} -> ${log.message} ${log.otp ? `| OTP: ${log.otp}` : ''} ${log.link ? `| Link: ${log.link}` : ''} (${log.statusCode} - ${log.responseTimeMs}ms)`;
-    navigator.clipboard.writeText(textToCopy);
-    setCopiedLogId(log.id);
-    showToast('Baris log berhasil disalin!', 'success');
-    setTimeout(() => setCopiedLogId(null), 2000);
+    const ok = await copyToClipboard(textToCopy);
+    if (ok) {
+      playSound('success');
+      setCopiedLogId(log.id);
+      showToast('Baris log berhasil disalin!', 'success');
+      setTimeout(() => setCopiedLogId(null), 2000);
+    } else {
+      playSound('error');
+      showToast('Gagal menyalin baris log', 'error');
+    }
   };
 
   // Auto-polling for live terminal logs on Dashboard
@@ -2440,10 +2446,10 @@ if (!empty($otpData['found'])) {
                     </div>
                   </div>
 
-                  {/* TERMINAL LOG VIEWPORT (1-BARIS COMPACT FORMAT WITH GLOW) */}
+                  {/* TERMINAL LOG VIEWPORT (Responsive Wrap on Mobile + 1-Line on Desktop) */}
                   <div
                     ref={terminalLogContainerRef}
-                    className="p-3 bg-[#070a12] text-zinc-200 font-mono text-[11px] sm:text-xs h-[480px] max-h-[65vh] overflow-y-auto overflow-x-auto space-y-1 select-text scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent"
+                    className="p-2.5 sm:p-3 bg-[#070a12] text-zinc-200 font-mono text-[11px] sm:text-xs h-[480px] max-h-[65vh] overflow-y-auto overflow-x-hidden md:overflow-x-auto space-y-2 md:space-y-1 select-text scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent"
                   >
                     {/* Terminal Shell Header Banner */}
                     <div className="pb-2 mb-2 border-b border-zinc-800/80 text-[10px] text-zinc-500 space-y-0.5">
@@ -2513,47 +2519,78 @@ if (!empty($otpData['found'])) {
                         return (
                           <div
                             key={log.id}
-                            className="group whitespace-nowrap flex items-center gap-2 py-1 px-2 rounded hover:bg-white/[0.08] border border-transparent hover:border-emerald-500/40 dark:hover:shadow-[0_0_14px_rgba(16,185,129,0.18)] transition-all duration-150 font-mono leading-tight"
+                            className="group flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 py-2 md:py-1 px-2.5 md:px-2 rounded bg-white/[0.02] md:bg-transparent hover:bg-white/[0.08] border border-zinc-800/80 md:border-transparent hover:border-emerald-500/40 dark:hover:shadow-[0_0_14px_rgba(16,185,129,0.18)] transition-all duration-150 font-mono leading-relaxed md:leading-tight md:whitespace-nowrap"
                           >
-                            {/* 1. Timestamp */}
-                            <span className="text-zinc-500 font-bold flex-shrink-0 text-[10px]">
-                              [{formatLogTime(log.createdAt)}]
-                            </span>
+                            {/* Mobile Header Row (Timestamp + Badge + Client + Status/Copy on right) */}
+                            <div className="flex items-center justify-between gap-2 md:contents">
+                              <div className="flex items-center gap-1.5 flex-wrap md:flex-nowrap min-w-0">
+                                {/* 1. Timestamp */}
+                                <span className="text-zinc-500 font-bold flex-shrink-0 text-[10px]">
+                                  [{formatLogTime(log.createdAt)}]
+                                </span>
 
-                            {/* 2. Action Tag Badge */}
-                            <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border flex-shrink-0 transition-transform group-hover:scale-105 ${badgeBg}`}>
-                              [{actionLabel}]
-                            </span>
+                                {/* 2. Action Tag Badge */}
+                                <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border flex-shrink-0 transition-transform group-hover:scale-105 ${badgeBg}`}>
+                                  [{actionLabel}]
+                                </span>
 
-                            {/* 3. API Key & Client Identifier (Hanya tampil untuk Bot API yang menggunakan key / bukan webhook incoming server) */}
-                            {log.action !== 'email_in' && log.keyName !== 'Incoming Mail Server' && (
-                              <span className="text-zinc-400 font-medium flex-shrink-0 text-[10px]">
-                                [{log.keyName || 'Master'} | {log.ip}]
-                              </span>
-                            )}
+                                {/* 3. API Key & Client Identifier (Hanya tampil untuk Bot API yang menggunakan key / bukan webhook incoming server) */}
+                                {log.action !== 'email_in' && log.keyName !== 'Incoming Mail Server' && (
+                                  <span className="text-zinc-400 font-medium text-[10px] break-all md:break-normal md:flex-shrink-0">
+                                    [{log.keyName || 'Master'} | {log.ip}]
+                                  </span>
+                                )}
+                              </div>
 
-                            {/* 4. Arrow Separator with motion */}
-                            <span className="text-zinc-600 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all duration-200 flex-shrink-0 font-bold">➔</span>
+                              {/* Mobile-only right Status + Copy */}
+                              <div className="flex md:hidden items-center gap-1.5 flex-shrink-0 text-[10px]">
+                                <span
+                                  className={`font-bold ${
+                                    log.statusCode >= 400
+                                      ? 'text-rose-400'
+                                      : 'text-emerald-400'
+                                  }`}
+                                >
+                                  ({log.statusCode})
+                                </span>
+                                <span className="text-zinc-500 font-mono">{log.responseTimeMs}ms</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyLogLine(log)}
+                                  className="p-1 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded cursor-pointer flex-shrink-0"
+                                  title="Salin baris log ini"
+                                >
+                                  {isCopied ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
 
-                            {/* 5. Dynamic Payload Highlight (Single Line: Email White, OTP Green, Link Blue) */}
-                            <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden text-ellipsis">
+                            {/* 4. Arrow Separator with motion (Desktop) */}
+                            <span className="hidden md:inline text-zinc-600 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all duration-200 flex-shrink-0 font-bold">➔</span>
+
+                            {/* 5. Dynamic Payload Highlight (Full Wrap on Mobile, Compact on Desktop) */}
+                            <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 md:flex-1 md:min-w-0 md:overflow-hidden md:text-ellipsis whitespace-normal md:whitespace-nowrap break-words">
                               {log.action === 'generate' && (
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
                                   <span className="text-zinc-400">Email Dibuat:</span>
-                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm">
+                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm break-all md:break-normal">
                                     {log.email}
                                   </span>
                                 </div>
                               )}
 
                               {log.action === 'email_in' && (
-                                <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
                                   <span className="text-zinc-400">Email Masuk:</span>
-                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm">
+                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm break-all md:break-normal">
                                     {log.email}
                                   </span>
-                                  <span className="text-zinc-600">|</span>
-                                  <span className="text-zinc-300 truncate max-w-xs">{log.message}</span>
+                                  <span className="text-zinc-600 hidden md:inline">|</span>
+                                  <span className="text-zinc-300 break-words md:truncate md:max-w-xs">{log.message}</span>
                                   {log.otp && (
                                     <>
                                       <span className="bg-emerald-400 text-black px-1.5 py-0.2 rounded font-black tracking-widest text-[11px] font-mono shadow-[0_0_12px_rgba(52,211,153,0.85)] animate-pulse flex-shrink-0">
@@ -2563,22 +2600,20 @@ if (!empty($otpData['found'])) {
                                     </>
                                   )}
                                   {log.link && (
-                                    <>
-                                      <span className="text-blue-400 font-bold underline truncate max-w-xs font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors" title={log.link}>
-                                        {log.link}
-                                      </span>
-                                    </>
+                                    <span className="text-blue-400 font-bold underline break-all md:truncate md:max-w-xs font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors" title={log.link}>
+                                      {log.link}
+                                    </span>
                                   )}
                                 </div>
                               )}
 
                               {log.action === 'otp' && (
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
                                   <span className="text-zinc-400">Target:</span>
-                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm">
+                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm break-all md:break-normal">
                                     {log.email}
                                   </span>
-                                  <span className="text-zinc-600">|</span>
+                                  <span className="text-zinc-600 hidden md:inline">|</span>
                                   {log.otp ? (
                                     <>
                                       <span className="bg-emerald-400 text-black px-1.5 py-0.2 rounded font-black tracking-widest text-[11px] font-mono shadow-[0_0_12px_rgba(52,211,153,0.85)] animate-pulse flex-shrink-0">
@@ -2593,15 +2628,15 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'links' && (
-                                <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
                                   <span className="text-zinc-400">Target:</span>
-                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm">
+                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm break-all md:break-normal">
                                     {log.email}
                                   </span>
-                                  <span className="text-zinc-600">|</span>
+                                  <span className="text-zinc-600 hidden md:inline">|</span>
                                   {log.link ? (
                                     <>
-                                      <span className="text-blue-400 font-bold underline truncate max-w-xs font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors" title={log.link}>
+                                      <span className="text-blue-400 font-bold underline break-all md:truncate md:max-w-xs font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors" title={log.link}>
                                         {log.link}
                                       </span>
                                       <span className="text-emerald-400 font-bold text-[10px] flex-shrink-0 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)]">[FOUND ✅]</span>
@@ -2613,13 +2648,13 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'inbox' && (
-                                <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
                                   <span className="text-zinc-400">Target:</span>
-                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm">
+                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm break-all md:break-normal">
                                     {log.email}
                                   </span>
-                                  <span className="text-zinc-600">|</span>
-                                  <span className="text-zinc-300 truncate max-w-[200px]">{log.message}</span>
+                                  <span className="text-zinc-600 hidden md:inline">|</span>
+                                  <span className="text-zinc-300 break-words md:truncate md:max-w-[200px]">{log.message}</span>
                                   {log.otp && (
                                     <>
                                       <span className="bg-emerald-400 text-black px-1.5 py-0.2 rounded font-black tracking-widest text-[11px] font-mono shadow-[0_0_12px_rgba(52,211,153,0.85)] animate-pulse flex-shrink-0">
@@ -2629,7 +2664,7 @@ if (!empty($otpData['found'])) {
                                     </>
                                   )}
                                   {log.link && (
-                                    <span className="text-blue-400 font-bold underline truncate max-w-xs font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors" title={log.link}>
+                                    <span className="text-blue-400 font-bold underline break-all md:truncate md:max-w-xs font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors" title={log.link}>
                                       {log.link}
                                     </span>
                                   )}
@@ -2637,38 +2672,38 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'domains' && (
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-teal-300 font-bold drop-shadow-[0_0_6px_rgba(45,212,191,0.5)]">{log.message}</span>
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
+                                  <span className="text-teal-300 font-bold break-words drop-shadow-[0_0_6px_rgba(45,212,191,0.5)]">{log.message}</span>
                                 </div>
                               )}
 
                               {log.action === 'delete_inbox' && (
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5 min-w-0">
                                   <span className="text-zinc-400">Target:</span>
-                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm">
+                                  <span className="text-white font-bold font-mono bg-zinc-800/90 px-1.5 py-0.2 rounded border border-zinc-700/70 shadow-sm break-all md:break-normal">
                                     {log.email}
                                   </span>
-                                  <span className="text-zinc-600">|</span>
-                                  <span className="text-rose-300">{log.message}</span>
+                                  <span className="text-zinc-600 hidden md:inline">|</span>
+                                  <span className="text-rose-300 break-words">{log.message}</span>
                                 </div>
                               )}
 
                               {log.action === 'message_detail' && (
-                                <div className="flex items-center gap-1">
-                                  <span className="text-indigo-300">{log.message}</span>
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1 min-w-0">
+                                  <span className="text-indigo-300 break-words">{log.message}</span>
                                 </div>
                               )}
 
                               {isError && (
-                                <div className="flex items-center gap-1">
-                                  <span className="text-red-400 font-bold drop-shadow-[0_0_6px_rgba(248,113,113,0.6)]">{log.message}</span>
-                                  <span className="text-red-500 font-bold text-[10px] drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]">[DITOLAK ❌]</span>
+                                <div className="flex flex-wrap md:flex-nowrap items-center gap-1 min-w-0">
+                                  <span className="text-red-400 font-bold break-words drop-shadow-[0_0_6px_rgba(248,113,113,0.6)]">{log.message}</span>
+                                  <span className="text-red-500 font-bold text-[10px] flex-shrink-0 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]">[DITOLAK ❌]</span>
                                 </div>
                               )}
                             </div>
 
-                            {/* 6. Response Code & Duration */}
-                            <div className="flex items-center gap-1.5 flex-shrink-0 text-[10px]">
+                            {/* 6. Desktop Response Code & Duration */}
+                            <div className="hidden md:flex items-center gap-1.5 flex-shrink-0 text-[10px]">
                               <span
                                 className={`font-bold ${
                                   log.statusCode >= 400
@@ -2681,11 +2716,11 @@ if (!empty($otpData['found'])) {
                               <span className="text-zinc-500 font-mono">{log.responseTimeMs}ms</span>
                             </div>
 
-                            {/* 7. Hover Copy Button with animation */}
+                            {/* 7. Desktop Hover Copy Button with animation */}
                             <button
                               type="button"
                               onClick={() => handleCopyLogLine(log)}
-                              className="opacity-0 group-hover:opacity-100 p-1 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded hover:scale-125 active:scale-95 transition-all duration-200 dark:hover:shadow-[0_0_8px_rgba(255,255,255,0.6)] cursor-pointer flex-shrink-0"
+                              className="hidden md:inline-flex opacity-0 group-hover:opacity-100 p-1 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded hover:scale-125 active:scale-95 transition-all duration-200 dark:hover:shadow-[0_0_8px_rgba(255,255,255,0.6)] cursor-pointer flex-shrink-0"
                               title="Salin baris log ini"
                             >
                               {isCopied ? (
