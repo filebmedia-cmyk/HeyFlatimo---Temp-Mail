@@ -29,6 +29,7 @@ interface SplitInboxProps {
   onDeleteMessage: (id: string) => void;
   onClearAll: () => void;
   onCopyText: (text: string) => void;
+  onCopySuccess?: (msg: string) => void;
   isDark?: boolean;
   onToggleTheme?: () => void;
   isSoundEnabled?: boolean;
@@ -46,6 +47,7 @@ export default function SplitInbox({
   onDeleteMessage,
   onClearAll,
   onCopyText,
+  onCopySuccess,
   isDark,
   onToggleTheme,
   isSoundEnabled = true,
@@ -259,6 +261,7 @@ export default function SplitInbox({
               }
             }}
             onCopyText={onCopyText}
+            onCopySuccess={onCopySuccess}
           />
         </div>
       </div>

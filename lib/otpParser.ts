@@ -1,3 +1,5 @@
+import { decodeQuotedPrintable } from '@/lib/formatters';
+
 // Helper cerdas dan presisi tinggi untuk mengekstrak kode OTP dan Link Verifikasi dari pesan email
 
 export interface ExtractedOtpResult {
@@ -25,22 +27,46 @@ export interface ExtractedLinksResult {
  * Pembersih Teks: Menghapus tanggal, waktu, format mata uang, dan pola angka non-OTP
  * agar tidak salah mendeteksi tanggal (misal: 15/09/2026, 2026, 10:45:30) sebagai kode OTP.
  */
+function stripHiddenHtmlBlocks(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(style|script|head|title)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+}
+
+function normalizeOtpWhitespaceAndEntities(input: string): string {
+  if (!input) return '';
+  return decodeHtmlEntities(input)
+    .replace(/&nbsp;|&#160;|&ensp;|&emsp;|&thinsp;/gi, ' ')
+    .replace(/&zwnj;|&zwj;|&shy;|&#8203;|&#x200B;|[\u200B-\u200D\uFEFF]/gi, '');
+}
+
 function cleanTextForOtp(input: string): string {
   if (!input) return '';
 
-  return input
-    // 1. Hapus URL lengkap dan email terlebih dahulu agar angka di URL/email tidak dianggap OTP
+  return normalizeOtpWhitespaceAndEntities(stripHiddenHtmlBlocks(input))
+    // 1. Gabungkan digit OTP yang dipecah per tag HTML (misal <span>1</span><span>2</span>...<span>6</span>)
+    .replace(
+      /(?:<(?:span|b|strong|td|div|font|p)[^>]*>\s*[0-9]\s*<\/(?:span|b|strong|td|div|font|p)>\s*){4,8}/gi,
+      (block) => ` ${block.replace(/<[^>]*>/g, '').replace(/\s+/g, '')} `
+    )
+    // 2. Ganti block-level / line-break HTML tags dengan newline agar baris tetap terjaga
+    .replace(/<\/?(?:br|p|div|tr|li|h[1-6]|td|th|table|section|article|header|footer)[^>]*>/gi, '\n')
+    // 3. Ganti sisa inline HTML tags dengan spasi agar kata dan angka tetap punya batas kata (\b)
+    .replace(/<[^>]*>/g, ' ')
+
+    // 3. Hapus URL lengkap dan email terlebih dahulu agar angka di URL/email tidak dianggap OTP
     .replace(/https?:\/\/[^\s<>"']+/gi, ' ')
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, ' ')
 
-    // 2. Hapus format Tanggal ISO (2026-09-15T10:45:00Z)
+    // 4. Hapus format Tanggal ISO (2026-09-15T10:45:00Z)
     .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b/gi, ' ')
 
-    // 3. Hapus Tanggal Standar (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, YYYY/MM/DD, DD.MM.YYYY)
+    // 5. Hapus Tanggal Standar (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, YYYY/MM/DD, DD.MM.YYYY)
     .replace(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/g, ' ')
     .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/g, ' ')
 
-    // 4. Hapus Tanggal Nama Bulan (misal: "15 September 2026", "15 Sep 2026", "September 15, 2026")
+    // 6. Hapus Tanggal Nama Bulan (misal: "15 September 2026", "15 Sep 2026", "September 15, 2026")
     .replace(
       /\b\d{1,2}\s+(?:Jan(?:uari)?|Feb(?:ruari)?|Mar(?:et)?|Apr(?:il)?|Mei|May|Jun(?:i)?|Jul(?:i)?|Agu(?:stus)?|Aug(?:ust)?|Sep(?:tember)?|Okt(?:ober)?|Oct(?:ober)?|Nov(?:ember)?|Des(?:ember)?|Dec(?:ember)?)\s+\d{2,4}\b/gi,
       ' '
@@ -50,53 +76,85 @@ function cleanTextForOtp(input: string): string {
       ' '
     )
 
-    // 5. Hapus Waktu/Jam (HH:MM:SS, HH:MM WIB/AM/PM)
+    // 7. Hapus Waktu/Jam (HH:MM:SS, HH:MM WIB/AM/PM)
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:WIB|WITA|WIT|AM|PM|UTC|GMT))?\b/gi, ' ')
 
-    // 6. Hapus Nominal Uang / Rupiah (Rp 250.000, $100.00)
+    // 8. Hapus Nominal Uang / Rupiah (Rp 250.000, $100.00)
     .replace(/(?:Rp|IDR|\$|€|£|¥)\s*[\d.,]+/gi, ' ')
 
-    // 7. Hapus Tahun umum 1900 - 2099 jika berdiri sendiri tanpa kata kunci
-    .replace(/\b(19\d\d|20[0-9]\d)\b/g, ' ')
-
-    // 8. Hapus format nomor telepon / seluler (+628..., 0812..., (021)...)
-    .replace(/(?:\+62|62|08)\d{8,12}\b/g, ' ')
-    .replace(/\(?0\d{2,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{3,5}\b/g, ' ')
-
-    // 9. Hapus tag HTML
-    .replace(/<[^>]*>/g, ' ');
+    // 9. Hapus format nomor telepon / seluler (>= 9 digit atau pakai pemisah area code, aman untuk OTP 4-8 digit awalan 0)
+    .replace(/(?:\+62|62|08)\d{7,12}\b/g, ' ')
+    .replace(/\(\s*0\d{1,4}\s*\)[-.\s]?\d{3,4}[-.\s]?\d{3,5}\b/g, ' ')
+    .replace(/\b0\d{2,4}[-.\s]\d{3,4}[-.\s]\d{3,5}\b/g, ' ');
 }
 
 export function extractOtp(text: string = '', html: string = '', subject: string = ''): ExtractedOtpResult {
   const candidates: string[] = [];
 
-  // Bersihkan subject dan konten dari tanggal/waktu dan decode Quoted-Printable
-  const cleanSubject = cleanTextForOtp(decodeQuotedPrintable(subject));
-  const cleanBody = cleanTextForOtp(decodeQuotedPrintable(`${text} ${html}`));
+  const decodedSubject = decodeQuotedPrintable(subject || '');
+  const decodedText = decodeQuotedPrintable(text || '');
+  const decodedHtml = decodeQuotedPrintable(html || '');
+
+  // Bersihkan subject dan konten dari tanggal/waktu dan artefak HTML
+  const cleanSubject = cleanTextForOtp(decodedSubject);
+  const cleanBody = cleanTextForOtp(`${decodedText}\n${decodedHtml}`);
   const combined = `${cleanSubject}\n${cleanBody}`;
 
+  // Gabungkan digit OTP yang dipisah spasi/tanda hubung bila ada konteks OTP (misal "1 2 3 4 5 6" atau "123-456")
+  const hasAuthContext = /(?:otp|code|kode|verif|aktivasi|activate|confirm|konfirmasi|login|masuk|passcode|pin|auth|security|keamanan|token|account|akun|daftar|register|signup|sign in)/i.test(
+    `${decodedSubject} ${decodedText} ${decodedHtml}`
+  );
+
+  const normalizedCombined = hasAuthContext
+    ? combined
+        // Format 3-3 digit seperti "123-456" atau "123 456"
+        .replace(/\b(\d{3})[-\s](\d{3})\b/g, '$1$2')
+        // Format digit satu per satu seperti "1 2 3 4 5 6" (4-8 digit)
+        .replace(/\b((?:\d\s+){3,7}\d)\b/g, (m) => m.replace(/\s+/g, ''))
+    : combined;
+
   // 1. PRIORITY TIER 1: Pola Kontekstual Kuat (Indonesian & English)
+  const sep = `[\\s:=#\\-."'\\[\\]()*]*`;
   const highConfidenceRegexes = [
-    // Subjek spesifik OTP
-    /\b([0-9]{4,8})\b[\s\S]{0,30}(?:is\s+your|adalah\s+kode|adalah\s+OTP|verification\s+code|kode\s+verifikasi)/i,
+    // Subjek / kalimat dengan angka di depan
+    /\b([0-9]{4,8})\b[\s\S]{0,40}(?:is\s+your|adalah\s+kode|adalah\s+OTP|verification\s+code|kode\s+verifikasi|to\s+verify\s+your|untuk\s+verifikasi)/i,
     // Pola Frasa Kode Verifikasi / Keamanan / Konfirmasi
-    /(?:kode\s+(?:verifikasi|keamanan|konfirmasi|otp|akses|rahasia|masuk|login)(?:\s+(?:anda|kamu|ini))?(?:\s+(?:adalah|:))?|verification\s+code|security\s+code|confirmation\s+code|otp\s+code|login\s+code|passcode)[\s:=#\-\.]*([0-9]{4,8})\b/i,
-    // Pola "kode anda adalah: 123456" atau "your code is: 123456"
-    /(?:kode\s+(?:anda|kamu|ini)\s+(?:adalah|:)|your\s+(?:code|otp|passcode)\s+(?:is|:)|use\s+code|enter\s+code|masukkan\s+kode|gunakan\s+kode)[\s:=#\-\.]*([0-9]{4,8})\b/i,
+    new RegExp(
+      `(?:kode\\s+(?:verifikasi|keamanan|konfirmasi|otp|akses|rahasia|masuk|login)(?:\\s+(?:anda|kamu|ini|berikut))?(?:\\s+(?:adalah|:))?|verification\\s+code|security\\s+code|confirmation\\s+code|otp\\s+code|login\\s+code|passcode)${sep}([0-9]{4,8})\\b`,
+      'i'
+    ),
+    // Pola dengan nama layanan di tengah ("Your OpenAI code is: 123456", "Kode Shopee Anda: 123456")
+    new RegExp(
+      `(?:your|the|kode|otp|ini|berikut)\\s+(?:[\\w.-]+\\s+){0,3}(?:otp|code|kode|passcode|pin)(?:\\s+(?:is|adalah|anda|kamu))?${sep}([0-9]{4,8})\\b`,
+      'i'
+    ),
+    // Pola "use code / enter code / masukkan kode / gunakan kode"
+    new RegExp(
+      `(?:kode\\s+(?:anda|kamu|ini)\\s+(?:adalah|:)|your\\s+(?:code|otp|passcode)\\s+(?:is|:)|use\\s+(?:the\\s+)?(?:following\\s+)?code|enter\\s+(?:the\\s+)?(?:following\\s+)?code|masukkan\\s+kode(?:\\s+berikut)?|gunakan\\s+kode)${sep}([0-9]{4,8})\\b`,
+      'i'
+    ),
     // Pola angka yang diikuti keterangan verifikasi
-    /\b([0-9]{4,8})\b[\s\S]{0,35}(?:is\s+your\s+(?:verification|security|login|otp|confirmation|access)\s+code|adalah\s+kode\s+(?:verifikasi|keamanan|otp|akses|masuk)|is\s+your\s+code|to\s+verify\s+your\s+account|untuk\s+verifikasi\s+akun)/i,
+    /\b([0-9]{4,8})\b[\s\S]{0,35}(?:is\s+your\s+(?:verification|security|login|otp|confirmation|access)\s+code|adalah\s+kode\s+(?:verifikasi|keamanan|otp|akses|masuk)|is\s+your\s+code)/i,
     // Pola label OTP/Kode murni
-    /(?:one[- ]time\s+password|passcode)[\s:=#\-\.]*([0-9]{4,8})\b/i,
-    /\botp[\s:=#\-\.]*([0-9]{4,8})\b/i,
-    /\bkode[\s:=#\-\.]*([0-9]{4,8})\b/i,
+    new RegExp(`(?:one[- ]time\\s+password|passcode)${sep}([0-9]{4,8})\\b`, 'i'),
+    new RegExp(`\\botp${sep}([0-9]{4,8})\\b`, 'i'),
+    new RegExp(`\\bkode${sep}([0-9]{4,8})\\b`, 'i'),
+    new RegExp(`\\bcode${sep}([0-9]{4,8})\\b`, 'i'),
   ];
 
   // Cari di Subject terlebih dahulu jika ada context kata kunci
-  const hasSubjectKeyword = /(?:otp|code|kode|verif|confirm|passcode|pin|auth|security|keamanan)/i.test(subject);
+  const hasSubjectKeyword = /(?:otp|code|kode|verif|confirm|passcode|pin|auth|security|keamanan)/i.test(decodedSubject);
   if (hasSubjectKeyword) {
-    const subjMatch = cleanSubject.match(/\b([0-9]{4,8})\b/);
-    if (subjMatch && !candidates.includes(subjMatch[1])) {
-      candidates.push(subjMatch[1]);
+    const subjNormalized = cleanSubject
+      .replace(/\b(\d{3})[-\s](\d{3})\b/g, '$1$2')
+      .replace(/\b((?:\d\s+){3,7}\d)\b/g, (m) => m.replace(/\s+/g, ''));
+    const subjMatches = subjNormalized.match(/\b([0-9]{4,8})\b/g) || [];
+    for (const c of subjMatches) {
+      const num = parseInt(c, 10);
+      if (c.length === 4 && num >= 1950 && num <= 2050) continue;
+      if (!candidates.includes(c)) {
+        candidates.push(c);
+      }
     }
   }
 
@@ -104,7 +162,7 @@ export function extractOtp(text: string = '', html: string = '', subject: string
   for (const regex of highConfidenceRegexes) {
     let match;
     const globalRegex = new RegExp(regex.source, 'gi');
-    while ((match = globalRegex.exec(combined)) !== null) {
+    while ((match = globalRegex.exec(normalizedCombined)) !== null) {
       const code = match[1];
       if (code && !candidates.includes(code)) {
         candidates.push(code);
@@ -112,18 +170,25 @@ export function extractOtp(text: string = '', html: string = '', subject: string
     }
   }
 
-  // 2. PRIORITY TIER 2: HTML Element dengan penekanan kuat (badge, bold, code, large font)
-  // Syarat: Email harus memiliki konteks verifikasi / login / akun
-  const hasAuthContext = /(?:verif|aktivasi|activate|confirm|konfirmasi|login|masuk|account|akun|daftar|register|signup|sign in|security|keamanan|password|token|pin)/i.test(
-    `${subject} ${text} ${html}`
-  );
-
-  if (candidates.length === 0 && hasAuthContext) {
-    // Cari angka di dalam tag <code>, <strong/b>, <h1-h3>, atau inline style besar
+  // 2. PRIORITY TIER 2: HTML Element dengan penekanan kuat (code, strong, b, h1-h4, span, td, div, p)
+  if (candidates.length === 0 && hasAuthContext && decodedHtml) {
+    const cleanedHtmlForStruct = normalizeOtpWhitespaceAndEntities(stripHiddenHtmlBlocks(decodedHtml));
     const htmlStructuralRegex =
-      /<(?:code|strong|b|h1|h2|h3)[^>]*>[\s\r\n]*([0-9]{4,8})[\s\r\n]*<\/(?:code|strong|b|h1|h2|h3)>/gi;
+      /<(?:code|strong|b|h1|h2|h3|h4|span|td|div|p)[^>]*>[\s\r\n]*([0-9]{4,8})[\s\r\n]*<\/(?:code|strong|b|h1|h2|h3|h4|span|td|div|p)>/gi;
     let match;
-    while ((match = htmlStructuralRegex.exec(html)) !== null) {
+    while ((match = htmlStructuralRegex.exec(cleanedHtmlForStruct)) !== null) {
+      const code = match[1];
+      if (code && !candidates.includes(code)) {
+        candidates.push(code);
+      }
+    }
+  }
+
+  // 3. PRIORITY TIER 3: Angka 4-8 digit yang berdiri sendiri pada 1 baris dalam email ber-konteks auth
+  if (candidates.length === 0 && hasAuthContext) {
+    const standaloneRegex = /(?:^|\n)\s*([0-9]{4,8})\s*(?:\n|$)/gm;
+    let match;
+    while ((match = standaloneRegex.exec(normalizedCombined)) !== null) {
       const code = match[1];
       if (code && !candidates.includes(code)) {
         candidates.push(code);
@@ -149,8 +214,6 @@ export function extractOtp(text: string = '', html: string = '', subject: string
     allCandidates: validCandidates,
   };
 }
-
-import { decodeQuotedPrintable } from '@/lib/formatters';
 
 /**
  * Decode HTML entities in URLs and text

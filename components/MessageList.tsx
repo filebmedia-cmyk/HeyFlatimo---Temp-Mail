@@ -24,6 +24,7 @@ import { EmailMessage } from './MessageReader';
 import { formatEmailBody, formatDateWIB, formatTimeAgo } from '@/lib/formatters';
 import { extractOtp, extractLinks } from '@/lib/otpParser';
 import { playSound } from '@/lib/sound';
+import { copyToClipboard } from '@/lib/clipboard';
 
 interface MessageListProps {
   messages: EmailMessage[];
@@ -32,6 +33,7 @@ interface MessageListProps {
   onSelectMessageForSplit: (message: EmailMessage) => void;
   onDeleteMessage: (id: string) => void;
   onClearAll: () => void;
+  onCopySuccess?: (message: string) => void;
 }
 
 export default function MessageList({
@@ -41,9 +43,40 @@ export default function MessageList({
   onSelectMessageForSplit,
   onDeleteMessage,
   onClearAll,
+  onCopySuccess,
 }: MessageListProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [copiedOtpMsgId, setCopiedOtpMsgId] = useState<string | null>(null);
+  const [copiedLinkMsgId, setCopiedLinkMsgId] = useState<string | null>(null);
+
+  const handleCopyOtp = async (msgId: string, otp: string) => {
+    const ok = await copyToClipboard(otp);
+    if (ok) {
+      playSound('success');
+      setCopiedOtpMsgId(msgId);
+      onCopySuccess?.(`Kode OTP ${otp} berhasil disalin!`);
+      setTimeout(() => {
+        setCopiedOtpMsgId((prev) => (prev === msgId ? null : prev));
+      }, 2000);
+    } else {
+      playSound('error');
+    }
+  };
+
+  const handleCopyLink = async (msgId: string, url: string) => {
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      playSound('success');
+      setCopiedLinkMsgId(msgId);
+      onCopySuccess?.('Link verifikasi berhasil disalin!');
+      setTimeout(() => {
+        setCopiedLinkMsgId((prev) => (prev === msgId ? null : prev));
+      }, 2000);
+    } else {
+      playSound('error');
+    }
+  };
 
   const filteredMessages = messages.filter((msg) => {
     const q = searchQuery.trim().toLowerCase();
@@ -225,9 +258,40 @@ export default function MessageList({
                         {msg.subject || '(Tanpa Subjek)'}
                       </div>
 
-                      <div className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] flex items-center gap-1.5 mt-1">
-                        <Clock className="w-3 h-3 text-[var(--color-orange)] flex-shrink-0" />
-                        <span>{formatDateWIB(msg.createdAt)}</span>
+                      <div className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] flex items-center gap-2 flex-wrap mt-1">
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="w-3 h-3 text-[var(--color-orange)] flex-shrink-0" />
+                          <span>{formatDateWIB(msg.createdAt)}</span>
+                        </span>
+                        {otpRes.found && otpRes.otp && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleCopyOtp(msg.id, otpRes.otp!);
+                            }}
+                            style={{ touchAction: 'manipulation' }}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 border border-[var(--border-color)] font-mono-custom font-black text-[9px] xs:text-[10px] cursor-pointer transition-colors ${
+                              copiedOtpMsgId === msg.id
+                                ? 'bg-[var(--color-green)] text-white'
+                                : 'bg-[var(--color-yellow)] text-black hover:bg-yellow-300'
+                            }`}
+                            title="Klik untuk langsung menyalin kode OTP"
+                          >
+                            {copiedOtpMsgId === msg.id ? (
+                              <>
+                                <Check className="w-2.5 h-2.5" />
+                                <span>OTP TERSALIN</span>
+                              </>
+                            ) : (
+                              <>
+                                <Zap className="w-2.5 h-2.5 fill-current" />
+                                <span>OTP: {otpRes.otp}</span>
+                                <Copy className="w-2.5 h-2.5" />
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -294,14 +358,28 @@ export default function MessageList({
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard.writeText(otpRes.otp!);
-                                  playSound('success');
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopyOtp(msg.id, otpRes.otp!);
                                 }}
-                                className="brutal-btn bg-[var(--color-yellow)] text-black hover:bg-yellow-400 px-3 py-1 text-xs font-mono-custom font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
+                                style={{ touchAction: 'manipulation' }}
+                                className={`brutal-btn px-3 py-1 text-xs font-mono-custom font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] transition-colors ${
+                                  copiedOtpMsgId === msg.id
+                                    ? 'bg-[var(--color-green)] text-white'
+                                    : 'bg-[var(--color-yellow)] text-black hover:bg-yellow-400'
+                                }`}
                               >
-                                <Copy className="w-3 h-3" />
-                                <span>SALIN OTP</span>
+                                {copiedOtpMsgId === msg.id ? (
+                                  <>
+                                    <Check className="w-3 h-3" />
+                                    <span>TERSALIN!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>SALIN OTP</span>
+                                  </>
+                                )}
                               </button>
                             </div>
                           )}
@@ -328,10 +406,7 @@ export default function MessageList({
                                   <p
                                     className="font-mono-custom text-[10px] xs:text-[11px] text-zinc-600 dark:text-zinc-300 break-all line-clamp-2 max-w-full cursor-pointer hover:underline select-all"
                                     title={linksRes.primaryLink}
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(linksRes.primaryLink!);
-                                      playSound('success');
-                                    }}
+                                    onClick={() => handleCopyLink(msg.id, linksRes.primaryLink!)}
                                   >
                                     {linksRes.primaryLink}
                                   </p>
@@ -341,15 +416,29 @@ export default function MessageList({
                               <div className="flex items-center gap-1.5 flex-shrink-0 self-end sm:self-auto">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(linksRes.primaryLink!);
-                                    playSound('success');
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopyLink(msg.id, linksRes.primaryLink!);
                                   }}
-                                  className="brutal-btn bg-white dark:bg-zinc-800 text-black dark:text-white px-2.5 py-1 text-xs font-mono-custom font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-zinc-100 cursor-pointer"
+                                  style={{ touchAction: 'manipulation' }}
+                                  className={`brutal-btn px-2.5 py-1 text-xs font-mono-custom font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer ${
+                                    copiedLinkMsgId === msg.id
+                                      ? 'bg-[var(--color-green)] text-white'
+                                      : 'bg-white dark:bg-zinc-800 text-black dark:text-white hover:bg-zinc-100'
+                                  }`}
                                   title="Salin Link Lengkap"
                                 >
-                                  <Copy className="w-3 h-3" />
-                                  <span>SALIN</span>
+                                  {copiedLinkMsgId === msg.id ? (
+                                    <>
+                                      <Check className="w-3 h-3" />
+                                      <span>TERSALIN!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3" />
+                                      <span>SALIN</span>
+                                    </>
+                                  )}
                                 </button>
                                 <a
                                   href={linksRes.primaryLink}

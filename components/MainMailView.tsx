@@ -16,6 +16,7 @@ import { EmailMessage } from '@/components/MessageReader';
 import { generateRandomPrefix } from '@/lib/generator';
 import { playSound, unlockAudio, getSoundEnabled, setSoundEnabled } from '@/lib/sound';
 import { isDarkModeActive, applyTheme, initThemeListener } from '@/lib/theme';
+import { copyToClipboard } from '@/lib/clipboard';
 
 const AUTO_SYNC_INTERVAL = 3; // 3 Detik Realtime
 
@@ -803,16 +804,26 @@ export default function MainMailView({
     showToast('Riwayat alamat email dibersihkan.', 'info');
   };
 
-  const handleCopyEmail = (text: string) => {
-    playSound('success');
-    navigator.clipboard.writeText(text);
-    showToast('Alamat email berhasil disalin!');
+  const handleCopyEmail = async (text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      playSound('success');
+      showToast('Alamat email berhasil disalin!');
+    } else {
+      playSound('error');
+      showToast('Gagal menyalin alamat email', 'error');
+    }
   };
 
-  const handleCopyText = (text: string) => {
-    playSound('success');
-    navigator.clipboard.writeText(text);
-    showToast('Teks berhasil disalin!');
+  const handleCopyText = async (text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      playSound('success');
+      showToast('Teks berhasil disalin!');
+    } else {
+      playSound('error');
+      showToast('Gagal menyalin teks', 'error');
+    }
   };
 
   const handleManualRefresh = () => {
@@ -954,6 +965,7 @@ export default function MainMailView({
             }}
             onDeleteMessage={handleDeleteMessage}
             onClearAll={handleClearAll}
+            onCopySuccess={(msg) => showToast(msg, 'success')}
           />
 
           {/* Footer Branding */}
@@ -992,6 +1004,7 @@ export default function MainMailView({
           onDeleteMessage={handleDeleteMessage}
           onClearAll={handleClearAll}
           onCopyText={handleCopyText}
+          onCopySuccess={(msg) => showToast(msg, 'success')}
           isDark={isDark}
           onToggleTheme={toggleTheme}
           isSoundEnabled={isSoundEnabled}

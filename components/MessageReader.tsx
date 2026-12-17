@@ -20,6 +20,7 @@ import {
 import { formatEmailBody, formatDateWIB, escapeHtml } from '@/lib/formatters';
 import { extractOtp, extractLinks } from '@/lib/otpParser';
 import { playSound } from '@/lib/sound';
+import { copyToClipboard } from '@/lib/clipboard';
 
 export interface EmailMessage {
   id: string;
@@ -41,6 +42,7 @@ interface MessageReaderProps {
   onBack?: () => void;
   onDelete: (id: string) => void;
   onCopyText: (text: string) => void;
+  onCopySuccess?: (msg: string) => void;
 }
 
 export default function MessageReader({
@@ -48,6 +50,7 @@ export default function MessageReader({
   onBack,
   onDelete,
   onCopyText,
+  onCopySuccess,
 }: MessageReaderProps) {
   const [viewRaw, setViewRaw] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -91,18 +94,28 @@ export default function MessageReader({
   const otpResult = extractOtp(message.bodyText, message.bodyHtml, message.subject);
   const linksResult = extractLinks(message.bodyText, message.bodyHtml);
 
-  const handleCopyLink = (url: string) => {
-    navigator.clipboard.writeText(url);
-    playSound('success');
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+  const handleCopyLink = async (url: string) => {
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      playSound('success');
+      setCopiedLink(true);
+      onCopySuccess?.('Link verifikasi berhasil disalin!');
+      setTimeout(() => setCopiedLink(false), 2000);
+    } else {
+      playSound('error');
+    }
   };
 
-  const handleCopyOtp = (otp: string) => {
-    navigator.clipboard.writeText(otp);
-    playSound('success');
-    setCopiedOtp(true);
-    setTimeout(() => setCopiedOtp(false), 2000);
+  const handleCopyOtp = async (otp: string) => {
+    const ok = await copyToClipboard(otp);
+    if (ok) {
+      playSound('success');
+      setCopiedOtp(true);
+      onCopySuccess?.(`Kode OTP ${otp} berhasil disalin!`);
+      setTimeout(() => setCopiedOtp(false), 2000);
+    } else {
+      playSound('error');
+    }
   };
 
   return (
