@@ -22,6 +22,9 @@ import {
   BellOff,
   UserCheck,
   X,
+  History,
+  ChevronDown,
+  Trash2,
 } from 'lucide-react';
 import CustomEmailModal from './CustomEmailModal';
 import DomainDropdown, { DomainOption } from './DomainDropdown';
@@ -650,6 +653,9 @@ interface EmailCardProps {
   onToggleSound?: () => void;
   onOpenQrModal?: () => void;
   showCharacters?: boolean;
+  emailHistory?: string[];
+  onSelectHistoryEmail?: (email: string) => void;
+  onClearHistory?: () => void;
   heroHeader?: {
     badgeText?: string;
     titlePrefix?: string;
@@ -679,10 +685,26 @@ export default function EmailCard({
   onToggleSound,
   onOpenQrModal,
   showCharacters = true,
+  emailHistory = [],
+  onSelectHistoryEmail,
+  onClearHistory,
   heroHeader,
 }: EmailCardProps) {
   const [copied, setCopied] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const historyDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isHistoryOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (historyDropdownRef.current && !historyDropdownRef.current.contains(e.target as Node)) {
+        setIsHistoryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isHistoryOpen]);
 
   // Interactive Squad Character States
   const [giyuState, setGiyuState] = useState<'idle' | 'slashing'>('idle');
@@ -1826,6 +1848,73 @@ export default function EmailCard({
           <span className="truncate">KUSTOM</span>
         </button>
 
+        {/* Dropdown RIWAYAT EMAIL */}
+        {emailHistory.length > 0 && onSelectHistoryEmail && (
+          <div className="relative" ref={historyDropdownRef}>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click');
+                setIsHistoryOpen((prev) => !prev);
+              }}
+              className="brutal-btn w-full sm:w-auto bg-white dark:bg-zinc-800 text-black dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-700 px-3 xs:px-3.5 py-2 sm:py-2.5 text-[11px] xs:text-xs font-bold font-mono-custom flex items-center justify-center gap-1.5 uppercase shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
+              title="Riwayat Alamat Email Sebelumnya"
+            >
+              <History className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--color-blue)] flex-shrink-0" />
+              <span className="truncate">RIWAYAT ({emailHistory.length})</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isHistoryOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isHistoryOpen && (
+              <div className="absolute left-0 mt-2 w-64 sm:w-72 bg-[var(--card-bg)] border-[2.5px] border-[var(--border-color)] shadow-[4px_4px_0px_var(--shadow-color)] z-40 p-2 space-y-1">
+                <div className="flex items-center justify-between px-2 py-1 border-b border-dashed border-[var(--border-color)]">
+                  <span className="text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)]">
+                    Alamat Terakhir
+                  </span>
+                  {onClearHistory && emailHistory.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearHistory();
+                        setIsHistoryOpen(false);
+                      }}
+                      className="text-[10px] font-mono-custom font-bold text-[var(--color-red)] hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Hapus</span>
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-52 overflow-y-auto space-y-1">
+                  {emailHistory.map((item) => {
+                    const isCurrent = item.toLowerCase() === currentEmail.toLowerCase();
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          onSelectHistoryEmail(item);
+                          setIsHistoryOpen(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-1.5 text-[11px] font-mono-custom font-bold truncate border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                          isCurrent
+                            ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] font-black'
+                            : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <span className="truncate">{item}</span>
+                        {isCurrent && (
+                          <span className="text-[9px] bg-black text-white px-1 py-0.2 flex-shrink-0">AKTIF</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Tombol QR CODE */}
         {onOpenQrModal && (
           <button
@@ -1883,25 +1972,23 @@ export default function EmailCard({
           </button>
         )}
 
-        {/* Tombol REFRESH MANUAL (Ditampilkan di toolbar saat mode karakter nonaktif) */}
-        {!showCharacters && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isRefreshing}
-            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
-            title="Refresh Inbox Manual"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
-                isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
-              }`}
-            />
-            <span className="font-mono-custom font-bold">
-              {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
-            </span>
-          </button>
-        )}
+        {/* Tombol REFRESH MANUAL (Konsisten di Toolbar) */}
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isRefreshing}
+          className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
+          title="Refresh Inbox Manual"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
+              isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
+            }`}
+          />
+          <span className="font-mono-custom font-bold">
+            {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
+          </span>
+        </button>
 
         {/* Animated Custom Domain Dropdown */}
         {availableDomains.length >= 1 && (
@@ -2631,25 +2718,6 @@ export default function EmailCard({
               </div>
             </div>
           </div>
-
-          {/* 2. UJUNG KANAN: Manual Refresh Button */}
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isRefreshing}
-            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0 ml-auto relative z-30"
-            title="Refresh Inbox Manual"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
-                isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
-              }`}
-            />
-            <span className="hidden xs:inline font-mono-custom font-bold">
-              {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
-            </span>
-            <span className="xs:hidden">SYNC</span>
-          </button>
         </div>
       </div>
       </>

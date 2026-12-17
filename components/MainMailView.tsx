@@ -10,6 +10,7 @@ import AccessGateModal from '@/components/AccessGateModal';
 import AnnouncementModal from '@/components/AnnouncementModal';
 import VipCdkModal from '@/components/VipCdkModal';
 import QrCodeModal from '@/components/QrCodeModal';
+import QuickSettingsModal from '@/components/QuickSettingsModal';
 import WelcomeScreen from '@/components/WelcomeScreen';
 import { EmailMessage } from '@/components/MessageReader';
 import { generateRandomPrefix } from '@/lib/generator';
@@ -49,6 +50,9 @@ export default function MainMailView({
   const [isDark, setIsDark] = useState(false);
   const [activeView, setActiveView] = useState<'home' | 'split'>('home');
   const [charactersEnabled, setCharactersEnabled] = useState<boolean>(initialCharactersEnabled);
+  const [hideCharactersLocally, setHideCharactersLocally] = useState<boolean>(false);
+  const [isQuickSettingsOpen, setIsQuickSettingsOpen] = useState<boolean>(false);
+  const [emailHistory, setEmailHistory] = useState<string[]>([]);
 
   // Sound Notification State (Default: ON, immediately synchronized with localStorage)
   const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => {
@@ -186,6 +190,18 @@ export default function MainMailView({
     setIsSoundEnabled(soundActive);
     isSoundEnabledRef.current = soundActive;
 
+    // Inisialisasi preferensi karakter lokal & riwayat email
+    try {
+      setHideCharactersLocally(localStorage.getItem('tmail_hide_characters') === 'true');
+      const savedHistory = localStorage.getItem('tmail_email_history');
+      if (savedHistory) {
+        const parsed = JSON.parse(savedHistory);
+        if (Array.isArray(parsed)) {
+          setEmailHistory(parsed.filter((item) => typeof item === 'string' && item.includes('@')).slice(0, 8));
+        }
+      }
+    } catch {}
+
     // Cek apakah sesi ini memiliki token VIP yang valid
     const isVipActive = sessionStorage.getItem('tmail_vip_session') === 'true';
     const vipToken = sessionStorage.getItem('tmail_vip_token');
@@ -222,6 +238,29 @@ export default function MainMailView({
     setIsDark(nextDark);
     applyTheme(nextDark);
   };
+
+  const handleToggleLocalCharacters = () => {
+    const nextHide = !hideCharactersLocally;
+    setHideCharactersLocally(nextHide);
+    try {
+      localStorage.setItem('tmail_hide_characters', nextHide ? 'true' : 'false');
+    } catch {}
+    showToast(
+      nextHide ? 'Karakter disembunyikan di perangkat ini.' : 'Karakter kembali ditampilkan.',
+      'info'
+    );
+  };
+
+  const recordEmailHistory = useCallback((emailAddr: string) => {
+    if (!emailAddr || !emailAddr.includes('@')) return;
+    setEmailHistory((prev) => {
+      const next = [emailAddr, ...prev.filter((e) => e.toLowerCase() !== emailAddr.toLowerCase())].slice(0, 8);
+      try {
+        localStorage.setItem('tmail_email_history', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
 
 
@@ -462,6 +501,7 @@ export default function MainMailView({
         if (typeof window !== 'undefined') {
           localStorage.setItem('tmail_address', fullEmail);
         }
+        recordEmailHistory(fullEmail);
       } else {
         setCurrentPrefix('');
         setCurrentDomain('');
@@ -666,6 +706,7 @@ export default function MainMailView({
     setCurrentDomain(newDomain);
     setCurrentEmail(newEmail);
     localStorage.setItem('tmail_address', newEmail);
+    recordEmailHistory(newEmail);
     setSelectedMessage(null);
     showToast('Alamat email acak baru dibuat!');
   };
@@ -688,6 +729,7 @@ export default function MainMailView({
     const newEmail = `${prefix}@${matched}`;
     setCurrentEmail(newEmail);
     localStorage.setItem('tmail_address', newEmail);
+    recordEmailHistory(newEmail);
     setSelectedMessage(null);
 
     if (isVip) {
@@ -719,6 +761,7 @@ export default function MainMailView({
     const newEmail = `${prefix}@${validDomain}`;
     setCurrentEmail(newEmail);
     localStorage.setItem('tmail_address', newEmail);
+    recordEmailHistory(newEmail);
     setSelectedMessage(null);
 
     if (isVip) {
@@ -726,6 +769,38 @@ export default function MainMailView({
     } else {
       showToast(`Email diatur ke: ${newEmail}`);
     }
+  };
+
+  const handleSelectHistoryEmail = (historyEmail: string) => {
+    if (!historyEmail || !historyEmail.includes('@')) return;
+    playSound('click');
+    const [prefix, dom] = historyEmail.split('@');
+    const cleanDom = (dom || '').toLowerCase().trim();
+    const isVip = domainDetails.find((d) => d.domain.toLowerCase() === cleanDom)?.isVip;
+    if (isVip && !isVipUnlocked) {
+      playSound('pop');
+      setTargetVipDomain(cleanDom);
+      setTargetVipPrefix(prefix || generateRandomPrefix());
+      setIsVipModalOpen(true);
+      return;
+    }
+    setCurrentPrefix(prefix);
+    setCurrentDomain(cleanDom);
+    setCurrentEmail(historyEmail);
+    localStorage.setItem('tmail_address', historyEmail);
+    recordEmailHistory(historyEmail);
+    setSelectedMessage(null);
+    showToast(`Beralih ke: ${historyEmail}`, 'info');
+  };
+
+  const handleClearHistory = () => {
+    playSound('delete');
+    const next = currentEmail ? [currentEmail] : [];
+    setEmailHistory(next);
+    try {
+      localStorage.setItem('tmail_email_history', JSON.stringify(next));
+    } catch {}
+    showToast('Riwayat alamat email dibersihkan.', 'info');
   };
 
   const handleCopyEmail = (text: string) => {
@@ -794,6 +869,7 @@ export default function MainMailView({
   };
 
   const unreadCount = messages.filter((m) => !m.isRead).length;
+  const effectiveCharactersEnabled = charactersEnabled && !hideCharactersLocally;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -805,6 +881,9 @@ export default function MainMailView({
         appName={appName}
         isDark={isDark}
         onToggleTheme={toggleTheme}
+        isSoundEnabled={isSoundEnabled}
+        onToggleSound={handleToggleSound}
+        onOpenQuickSettings={() => setIsQuickSettingsOpen(true)}
         activeView={activeView}
         onToggleView={(v) => {
           playSound('click');
@@ -845,7 +924,10 @@ export default function MainMailView({
             isSoundEnabled={isSoundEnabled}
             onToggleSound={handleToggleSound}
             heroHeader={heroHeader}
-            showCharacters={charactersEnabled}
+            showCharacters={effectiveCharactersEnabled}
+            emailHistory={emailHistory}
+            onSelectHistoryEmail={handleSelectHistoryEmail}
+            onClearHistory={handleClearHistory}
             onOpenQrModal={() => {
               playSound('pop');
               setIsQrModalOpen(true);
@@ -856,6 +938,8 @@ export default function MainMailView({
           <MessageList
             messages={messages}
             currentEmail={currentEmail}
+            onRefresh={handleManualRefresh}
+            isRefreshing={isRefreshing}
             onOpenSplitView={() => {
               playSound('click');
               if (typeof window !== 'undefined' && window.innerWidth >= 768) {
@@ -910,6 +994,10 @@ export default function MainMailView({
           onDeleteMessage={handleDeleteMessage}
           onClearAll={handleClearAll}
           onCopyText={handleCopyText}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          isSoundEnabled={isSoundEnabled}
+          onToggleSound={handleToggleSound}
         />
       )}
 
@@ -1000,12 +1088,25 @@ export default function MainMailView({
         }}
       />
 
+      {/* Quick Visitor Settings Modal */}
+      <QuickSettingsModal
+        isOpen={isQuickSettingsOpen}
+        onClose={() => setIsQuickSettingsOpen(false)}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        isSoundEnabled={isSoundEnabled}
+        onToggleSound={handleToggleSound}
+        adminCharactersEnabled={charactersEnabled}
+        hideCharactersLocally={hideCharactersLocally}
+        onToggleLocalCharacters={handleToggleLocalCharacters}
+      />
+
       {/* Arcade Welcome Screen (Controlled via Admin Settings) */}
       {!disableWelcome && welcomeEnabled && showWelcome && (
         <WelcomeScreen
           appName={appName}
           isSoundEnabled={isSoundEnabled}
-          showCharacters={charactersEnabled}
+          showCharacters={effectiveCharactersEnabled}
           onComplete={() => {
             try {
               if (typeof window !== 'undefined') {

@@ -17,6 +17,9 @@ import {
   ArrowUpRight,
   Copy,
   Check,
+  RefreshCw,
+  Search,
+  X,
 } from 'lucide-react';
 import { EmailMessage } from './MessageReader';
 import { formatEmailBody, formatDateWIB, formatTimeAgo } from '@/lib/formatters';
@@ -26,6 +29,8 @@ import { playSound } from '@/lib/sound';
 interface MessageListProps {
   messages: EmailMessage[];
   currentEmail: string;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   onOpenSplitView: () => void;
   onSelectMessageForSplit: (message: EmailMessage) => void;
   onDeleteMessage: (id: string) => void;
@@ -35,12 +40,27 @@ interface MessageListProps {
 export default function MessageList({
   messages,
   currentEmail,
+  onRefresh,
+  isRefreshing = false,
   onOpenSplitView,
   onSelectMessageForSplit,
   onDeleteMessage,
   onClearAll,
 }: MessageListProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const filteredMessages = messages.filter((msg) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (msg.sender && msg.sender.toLowerCase().includes(q)) ||
+      (msg.senderName && msg.senderName.toLowerCase().includes(q)) ||
+      (msg.senderAddress && msg.senderAddress.toLowerCase().includes(q)) ||
+      (msg.subject && msg.subject.toLowerCase().includes(q)) ||
+      (msg.bodyText && msg.bodyText.toLowerCase().includes(q))
+    );
+  });
 
   const toggleExpand = (id: string) => {
     playSound('click');
@@ -67,6 +87,45 @@ export default function MessageList({
         </div>
 
         <div className="flex items-center gap-1.5 xs:gap-2 justify-end flex-wrap">
+          {messages.length > 0 && (
+            <div className="relative flex items-center">
+              <Search className="w-3 h-3 text-[var(--text-muted)] absolute left-2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari pesan / OTP..."
+                className="brutal-input pl-6 pr-6 py-1 text-[11px] font-mono-custom font-bold w-36 xs:w-44 bg-white dark:bg-zinc-900"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1.5 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+                  title="Hapus pencarian"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-2 py-1 sm:py-1.5 text-[10px] xs:text-[11px] font-bold font-mono-custom flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
+              title="Refresh Inbox"
+            >
+              <RefreshCw
+                className={`w-3 h-3 xs:w-3.5 xs:h-3.5 flex-shrink-0 ${
+                  isRefreshing ? 'animate-spin-fast' : ''
+                }`}
+              />
+            </button>
+          )}
+
           {messages.length > 0 && (
             <button
               onClick={onClearAll}
@@ -135,9 +194,22 @@ export default function MessageList({
               Kirim email ke alamat di atas. Pesan atau kode OTP akan otomatis muncul di sini dalam 3 detik.
             </p>
           </div>
+        ) : filteredMessages.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center py-8 space-y-2">
+            <p className="font-mono-custom text-xs font-bold text-[var(--text-muted)]">
+              Tidak ada pesan yang cocok dengan &ldquo;{searchQuery}&rdquo;.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="brutal-btn bg-[var(--color-yellow)] text-black px-3 py-1.5 text-xs font-bold"
+            >
+              Reset Pencarian
+            </button>
+          </div>
         ) : (
           <div className="space-y-2.5 sm:space-y-3">
-            {messages.map((msg) => {
+            {filteredMessages.map((msg) => {
               const isExpanded = expandedId === msg.id;
               const formattedHtml = formatEmailBody(msg.bodyHtml || msg.bodyText);
               const otpRes = extractOtp(msg.bodyText, msg.bodyHtml, msg.subject);

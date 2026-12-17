@@ -1528,20 +1528,52 @@ if (!empty($otpData['found'])) {
 ?>`,
   };
 
-  const navMenuItems = [
-    { id: 'dashboard' as const, label: 'Ringkasan Sistem', icon: Server, badge: 'KPI' },
-    { id: 'domains' as const, label: 'Kelola Domain', icon: Globe, count: domains.length },
-    { id: 'apikeys' as const, label: 'Multi-API Key & 1-Bot', icon: Key, count: apiKeys.length },
-    { id: 'endpoints' as const, label: 'Dokumentasi REST API', icon: Code2, badge: '9 API' },
-    { id: 'telegram' as const, label: 'Bot Telegram & Tester', icon: Bot, badge: telegramEnabled ? 'ON' : 'OFF' },
-    { id: 'credentials' as const, label: 'Kredensial Admin', icon: User, badge: null },
-    { id: 'access' as const, label: 'Kode Akses TMail', icon: Lock, badge: accessEnabled ? 'ON' : 'OFF' },
-    { id: 'hero' as const, label: 'Kustom Banner & Header', icon: Sparkles, badge: 'UI' },
-    { id: 'welcome' as const, label: 'Welcome Loading Screen', icon: Power, badge: welcomeEnabled ? 'ON' : 'OFF' },
-    { id: 'characters' as const, label: 'Karakter & Arena Web', icon: Crown, badge: charactersEnabled ? 'ON' : 'OFF' },
-    { id: 'announcement' as const, label: 'Pop-Up Broadcast', icon: Megaphone, badge: announcementEnabled ? 'ON' : 'OFF' },
-    { id: 'cleaner' as const, label: 'Database Cleaner', icon: Database, badge: '72 Jam' },
+  type NavMenuItem = {
+    id: AdminSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string | null;
+    count?: number;
+  };
+
+  const navMenuGroups: { title: string; items: NavMenuItem[] }[] = [
+    {
+      title: 'MONITORING & API',
+      items: [
+        { id: 'dashboard', label: 'Ringkasan Sistem', icon: Server, badge: 'KPI' },
+        { id: 'domains', label: 'Kelola Domain', icon: Globe, count: domains.length },
+        { id: 'apikeys', label: 'Multi-API Key & 1-Bot', icon: Key, count: apiKeys.length },
+        { id: 'endpoints', label: 'Dokumentasi REST API', icon: Code2, badge: '9 API' },
+        { id: 'telegram', label: 'Bot Telegram & Tester', icon: Bot, badge: telegramEnabled ? 'ON' : 'OFF' },
+      ],
+    },
+    {
+      title: 'TAMPILAN WEB (UI)',
+      items: [
+        { id: 'hero', label: 'Kustom Banner & Header', icon: Sparkles, badge: 'UI' },
+        { id: 'welcome', label: 'Welcome Loading Screen', icon: Power, badge: welcomeEnabled ? 'ON' : 'OFF' },
+        { id: 'characters', label: 'Karakter & Arena Web', icon: Crown, badge: charactersEnabled ? 'ON' : 'OFF' },
+        { id: 'announcement', label: 'Pop-Up Broadcast', icon: Megaphone, badge: announcementEnabled ? 'ON' : 'OFF' },
+      ],
+    },
+    {
+      title: 'KEAMANAN & DATA',
+      items: [
+        { id: 'access', label: 'Kode Akses TMail', icon: Lock, badge: accessEnabled ? 'ON' : 'OFF' },
+        { id: 'credentials', label: 'Kredensial Admin', icon: User, badge: null },
+        { id: 'cleaner', label: 'Database Cleaner', icon: Database, badge: '72 Jam' },
+      ],
+    },
   ];
+
+  const activeNavMeta =
+    navMenuGroups
+      .flatMap((group) => group.items.map((item) => ({ ...item, groupTitle: group.title })))
+      .find((item) => item.id === activeSection) || {
+      id: 'dashboard' as AdminSection,
+      label: 'Ringkasan Sistem',
+      groupTitle: 'MONITORING & API',
+    };
 
   // Computed Filtered Bot Logs (Instant Client-Side Filtering & Search)
   const filteredBotLogs = botLogs.filter((log) => {
@@ -1753,43 +1785,50 @@ if (!empty($otpData['found'])) {
                     </button>
                   </div>
 
-                  {/* Menu items */}
-                  <nav className="space-y-1.5">
-                    {navMenuItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = activeSection === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            playSound('click');
-                            setActiveSection(item.id);
-                            setIsMobileMenuOpen(false);
-                          }}
-                          className={`w-full text-left p-2.5 text-xs font-mono-custom font-bold flex items-center justify-between border-[2px] transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] font-black'
-                              : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Icon className="w-4 h-4 flex-shrink-0" />
-                            <span className="truncate">{item.label}</span>
-                          </div>
-                          {item.badge && (
-                            <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-black dark:text-white flex-shrink-0">
-                              {item.badge}
-                            </span>
-                          )}
-                          {typeof item.count === 'number' && (
-                            <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-[var(--color-blue)] text-white border border-[var(--border-color)] flex-shrink-0">
-                              {item.count}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                  {/* Grouped Menu items */}
+                  <nav className="space-y-3">
+                    {navMenuGroups.map((group) => (
+                      <div key={group.title} className="space-y-1">
+                        <div className="text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)] px-1 pt-1">
+                          {group.title}
+                        </div>
+                        {group.items.map((item) => {
+                          const Icon = item.icon;
+                          const isActive = activeSection === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                playSound('click');
+                                setActiveSection(item.id);
+                                setIsMobileMenuOpen(false);
+                              }}
+                              className={`w-full text-left p-2.5 text-xs font-mono-custom font-bold flex items-center justify-between border-[2px] transition-all cursor-pointer ${
+                                isActive
+                                  ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] font-black'
+                                  : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Icon className="w-4 h-4 flex-shrink-0" />
+                                <span className="truncate">{item.label}</span>
+                              </div>
+                              {item.badge && (
+                                <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-black dark:text-white flex-shrink-0">
+                                  {item.badge}
+                                </span>
+                              )}
+                              {typeof item.count === 'number' && (
+                                <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-[var(--color-blue)] text-white border border-[var(--border-color)] flex-shrink-0">
+                                  {item.count}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
                   </nav>
                 </div>
 
@@ -1885,45 +1924,49 @@ if (!empty($otpData['found'])) {
                 </div>
               </div>
 
-              {/* Navigation Menu Items */}
-              <nav className="space-y-1.5">
-                <div className="text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)] px-1 mb-1">
-                  MENU NAVIGASI
-                </div>
-                {navMenuItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activeSection === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        playSound('click');
-                        setActiveSection(item.id);
-                      }}
-                      className={`w-full text-left p-2.5 xl:p-3 text-xs font-mono-custom font-bold flex items-center justify-between border-[2px] transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] font-black translate-x-1'
-                          : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 flex-shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </div>
-                      {item.badge && (
-                        <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-black dark:text-white flex-shrink-0">
-                          {item.badge}
-                        </span>
-                      )}
-                      {typeof item.count === 'number' && (
-                        <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-[var(--color-blue)] text-white border border-[var(--border-color)] flex-shrink-0">
-                          {item.count}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              {/* Grouped Navigation Menu Items */}
+              <nav className="space-y-3">
+                {navMenuGroups.map((group) => (
+                  <div key={group.title} className="space-y-1">
+                    <div className="text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)] px-1 pt-1">
+                      {group.title}
+                    </div>
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeSection === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            playSound('click');
+                            setActiveSection(item.id);
+                          }}
+                          className={`w-full text-left p-2.5 xl:p-2.5 text-xs font-mono-custom font-bold flex items-center justify-between border-[2px] transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] font-black translate-x-1'
+                              : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 flex-shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                          {item.badge && (
+                            <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] text-black dark:text-white flex-shrink-0">
+                              {item.badge}
+                            </span>
+                          )}
+                          {typeof item.count === 'number' && (
+                            <span className="text-[9px] font-mono-custom font-black px-1.5 py-0.2 bg-[var(--color-blue)] text-white border border-[var(--border-color)] flex-shrink-0">
+                              {item.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </nav>
             </div>
 
@@ -1974,6 +2017,33 @@ if (!empty($otpData['found'])) {
           {/* MAIN CONTENT AREA */}
           <div className="flex-1 min-w-0 lg:pl-64 xl:pl-72 w-full">
             <main className="p-3 xs:p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full overflow-x-hidden">
+            {/* TOP CONTEXT BAR (Breadcrumb + Lihat Web Tanpa Logout) */}
+            <div className="brutal-card bg-[var(--card-bg)] px-3.5 py-2.5 sm:px-5 sm:py-3 mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <span className="text-[10px] font-mono-custom font-black uppercase px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 border border-[var(--border-color)] text-[var(--text-muted)]">
+                  {activeNavMeta.groupTitle}
+                </span>
+                <span className="text-xs sm:text-sm font-heading font-black uppercase text-[var(--color-blue)] truncate">
+                  {activeNavMeta.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono-custom font-black px-2 py-1 bg-[#ecfdf5] dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-[var(--border-color)]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 motion-pulse-dot" />
+                  API ONLINE
+                </span>
+                <Link
+                  href="/"
+                  target="_blank"
+                  onClick={() => playSound('click')}
+                  className="brutal-btn bg-[var(--color-yellow)] text-black hover:bg-yellow-300 px-2.5 sm:px-3 py-1 text-[10px] xs:text-xs font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
+                  title="Buka halaman utama di tab baru tanpa logout dari Admin"
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>LIHAT WEB</span>
+                </Link>
+              </div>
+            </div>
             {/* 1. RINGKASAN STATUS SISTEM (DASHBOARD) */}
             {activeSection === 'dashboard' && (
               <div className="space-y-5 sm:space-y-6">
@@ -2047,7 +2117,7 @@ if (!empty($otpData['found'])) {
                     <div className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
                       AKSES CEPAT MODUL ADMIN:
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <button
                         type="button"
                         onClick={() => { playSound('click'); setActiveSection('domains'); }}

@@ -6,10 +6,10 @@ import {
   Zap,
   LayoutPanelLeft,
   Home,
-  ShieldCheck,
-  Inbox,
-  Sparkles,
   KeyRound,
+  Bell,
+  BellOff,
+  Sliders,
 } from 'lucide-react';
 import { playSound } from '@/lib/sound';
 
@@ -17,6 +17,9 @@ interface NavbarProps {
   appName?: string;
   isDark?: boolean;
   onToggleTheme?: () => void;
+  isSoundEnabled?: boolean;
+  onToggleSound?: () => void;
+  onOpenQuickSettings?: () => void;
   activeView: 'home' | 'split';
   onToggleView: (view: 'home' | 'split') => void;
   unreadCount: number;
@@ -24,8 +27,9 @@ interface NavbarProps {
 
 export default function Navbar({
   appName = 'HeyFlatimo',
-  isDark,
-  onToggleTheme,
+  isSoundEnabled = true,
+  onToggleSound,
+  onOpenQuickSettings,
   activeView,
   onToggleView,
   unreadCount,
@@ -93,6 +97,45 @@ export default function Navbar({
               <span className="relative w-1.5 h-1.5 rounded-full bg-[var(--color-green)]" />
             </div>
           </div>
+
+          {/* Quick Sound Toggle */}
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className={`brutal-btn px-1.5 xs:px-2 sm:px-2.5 py-1 xs:py-1.5 sm:py-2 text-[9px] xs:text-[10px] sm:text-xs flex items-center gap-1 cursor-pointer font-black shadow-[1.5px_1.5px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0 ${
+                isSoundEnabled
+                  ? 'bg-[var(--color-purple)] text-white hover:bg-purple-700'
+                  : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300'
+              }`}
+              title={isSoundEnabled ? 'Suara Notifikasi Aktif (Klik untuk Mute)' : 'Suara Mute (Klik untuk Aktifkan)'}
+              aria-label="Toggle Suara"
+            >
+              {isSoundEnabled ? (
+                <Bell className="w-3 h-3 xs:w-3.5 xs:h-3.5 text-[var(--color-yellow)] flex-shrink-0" />
+              ) : (
+                <BellOff className="w-3 h-3 xs:w-3.5 xs:h-3.5 flex-shrink-0" />
+              )}
+              <span className="hidden md:inline font-mono-custom">{isSoundEnabled ? 'SUARA' : 'MUTE'}</span>
+            </button>
+          )}
+
+          {/* Quick Settings Modal Trigger */}
+          {onOpenQuickSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click');
+                onOpenQuickSettings();
+              }}
+              className="brutal-btn bg-white dark:bg-zinc-800 text-black dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-700 px-1.5 xs:px-2 sm:px-2.5 py-1 xs:py-1.5 sm:py-2 text-[9px] xs:text-[10px] sm:text-xs flex items-center gap-1 cursor-pointer font-black shadow-[1.5px_1.5px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0"
+              title="Pengaturan Cepat Pengunjung"
+              aria-label="Pengaturan Cepat"
+            >
+              <Sliders className="w-3 h-3 xs:w-3.5 xs:h-3.5 text-[var(--color-blue)] flex-shrink-0" />
+              <span className="hidden md:inline font-mono-custom">OPSI</span>
+            </button>
+          )}
 
           {/* Admin / API Key Portal Button */}
           <Link

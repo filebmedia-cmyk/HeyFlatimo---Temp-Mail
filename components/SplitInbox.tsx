@@ -10,6 +10,10 @@ import {
   Clock,
   Sparkles,
   ShieldCheck,
+  Bell,
+  BellOff,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import MessageReader, { EmailMessage } from './MessageReader';
 import { formatDateWIB, formatTimeAgo } from '@/lib/formatters';
@@ -25,6 +29,10 @@ interface SplitInboxProps {
   onDeleteMessage: (id: string) => void;
   onClearAll: () => void;
   onCopyText: (text: string) => void;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
+  isSoundEnabled?: boolean;
+  onToggleSound?: () => void;
 }
 
 export default function SplitInbox({
@@ -38,6 +46,10 @@ export default function SplitInbox({
   onDeleteMessage,
   onClearAll,
   onCopyText,
+  isDark,
+  onToggleTheme,
+  isSoundEnabled = true,
+  onToggleSound,
 }: SplitInboxProps) {
   const [mobileShowReader, setMobileShowReader] = useState<boolean>(Boolean(selectedMessage));
 
@@ -89,8 +101,34 @@ export default function SplitInbox({
           </div>
         </div>
 
-        {/* Refresh & Clear Controls */}
+        {/* Refresh, Theme, Sound & Clear Controls */}
         <div className="flex items-center gap-1.5 xs:gap-2">
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="brutal-btn bg-[var(--color-yellow)] dark:bg-zinc-800 text-black dark:text-[var(--color-yellow)] w-8 h-8 xs:w-9 xs:h-9 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)]"
+              title="Ganti Tema Gelap / Terang"
+            >
+              {isDark ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+            </button>
+          )}
+
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className={`brutal-btn w-8 h-8 xs:w-9 xs:h-9 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)] ${
+                isSoundEnabled
+                  ? 'bg-[var(--color-purple)] text-white hover:bg-purple-700'
+                  : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+              }`}
+              title={isSoundEnabled ? 'Suara Aktif (Klik untuk Mute)' : 'Suara Mute'}
+            >
+              {isSoundEnabled ? <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <BellOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+            </button>
+          )}
+
           {messages.length > 0 && (
             <button
               onClick={onClearAll}
