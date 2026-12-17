@@ -649,6 +649,7 @@ interface EmailCardProps {
   isSoundEnabled?: boolean;
   onToggleSound?: () => void;
   onOpenQrModal?: () => void;
+  showCharacters?: boolean;
   heroHeader?: {
     badgeText?: string;
     titlePrefix?: string;
@@ -677,6 +678,7 @@ export default function EmailCard({
   isSoundEnabled = true,
   onToggleSound,
   onOpenQrModal,
+  showCharacters = true,
   heroHeader,
 }: EmailCardProps) {
   const [copied, setCopied] = useState(false);
@@ -786,6 +788,7 @@ export default function EmailCard({
   const spideyFlashTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const triggerSpideyAction = (action: SpideyActionType, customQuote?: string) => {
+    if (!showCharacters) return;
     if (spideyActionTimeoutRef.current) clearTimeout(spideyActionTimeoutRef.current);
     if (spideyFlashTimeoutRef.current) clearTimeout(spideyFlashTimeoutRef.current);
 
@@ -867,7 +870,7 @@ export default function EmailCard({
   };
 
   const damageBoss = (amount: number, isCritical: boolean = false) => {
-    if (isBossKO) return;
+    if (!showCharacters || isBossKO) return;
 
     setBossHp((prev) => {
       const nextHp = Math.max(0, prev - amount);
@@ -1125,14 +1128,24 @@ export default function EmailCard({
   // Auto Spidey-Sense alert when inbox refresh completes
   const prevRefreshingRef = useRef<boolean>(false);
   useEffect(() => {
+    if (!showCharacters) {
+      prevRefreshingRef.current = isRefreshing;
+      return;
+    }
     if (prevRefreshingRef.current && !isRefreshing) {
       triggerSpideyAction('sense', 'SPIDEY-SENSE: INBOX SYNCED!');
     }
     prevRefreshingRef.current = isRefreshing;
-  }, [isRefreshing]);
+  }, [isRefreshing, showCharacters]);
 
   // Periodic Muzan Counter-Attack Interval (Randomized between 9s and 14s during battle)
   useEffect(() => {
+    if (!showCharacters) {
+      setIsMuzanWarning(false);
+      setIsMuzanAttacking(false);
+      setIsCharModalOpen(false);
+      return;
+    }
     let timer: NodeJS.Timeout;
     const scheduleNext = () => {
       const delay = Math.floor(Math.random() * 5000) + 9000;
@@ -1147,7 +1160,7 @@ export default function EmailCard({
     scheduleNext();
 
     return () => clearTimeout(timer);
-  }, [isBossKO, isUltActive, isMuzanWarning, isMuzanAttacking]);
+  }, [showCharacters, isBossKO, isUltActive, isMuzanWarning, isMuzanAttacking]);
 
   const handleSelectHero = (hero: HeroId) => {
     setActiveHero(hero);
@@ -1330,15 +1343,16 @@ export default function EmailCard({
   };
 
   return (
-    <div className="brutal-card px-4 pb-4 pt-5 xs:px-5 xs:pb-5 xs:pt-6 sm:p-7 mt-14 xs:mt-16 sm:mt-20 mb-5 sm:mb-7 relative bg-[var(--card-bg)]">
+    <div className={`brutal-card px-4 pb-4 pt-5 xs:px-5 xs:pb-5 xs:pt-6 sm:p-7 ${showCharacters ? 'mt-14 xs:mt-16 sm:mt-20' : 'mt-4 xs:mt-5 sm:mt-6'} mb-5 sm:mb-7 relative bg-[var(--card-bg)]`}>
       {/* Camera Flash Blitz Screen Overlay (Daily Bugle Snap) */}
-      {isCameraFlashing && (
+      {showCharacters && isCameraFlashing && (
         <div className="absolute inset-0 bg-white pointer-events-none z-50 anim-spidey-flash rounded-sm" />
       )}
       {/* ======================================================== */}
       {/* SQUAD DIORAMA: SOLO GIYU CENTER + CORNER PET GUARDIANS   */}
       {/* BALANCED TRIPOD COMPOSITION: Spacious, zero crowding     */}
       {/* ======================================================== */}
+      {showCharacters && (
       <div className="absolute -top-[48px] xs:-top-[54px] sm:-top-[58px] left-0 right-0 w-full flex items-end justify-between px-10 xs:px-14 sm:px-20 md:px-24 pointer-events-none z-20 select-none">
         {/* 1. Left: Pixel Neko Gamer (Corner Shoulder Companion) */}
         <div
@@ -1519,6 +1533,7 @@ export default function EmailCard({
           </div>
         </div>
       </div>
+      )}
 
       {/* Top-Left Action Control: Dark/Light Mode Toggle */}
       {onToggleTheme && (
@@ -1548,7 +1563,9 @@ export default function EmailCard({
           >
             <Crown className="w-3.5 h-3.5 xs:w-4 xs:h-4 sm:w-4.5 sm:h-4.5 fill-black text-black animate-pulse" />
             {/* Spiderweb Anchor Knot at Bottom */}
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-1 bg-white dark:bg-zinc-200 border border-black rounded-full pointer-events-none z-10" />
+            {showCharacters && (
+              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-1 bg-white dark:bg-zinc-200 border border-black rounded-full pointer-events-none z-10" />
+            )}
           </div>
         ) : (
           <button
@@ -1559,13 +1576,16 @@ export default function EmailCard({
           >
             <Crown className="w-3.5 h-3.5 xs:w-4 xs:h-4 sm:w-4.5 sm:h-4.5 fill-amber-400 group-hover:fill-black group-hover:rotate-12 transition-all duration-200" />
             {/* Spiderweb Anchor Knot at Bottom */}
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-1 bg-white dark:bg-zinc-200 border border-black rounded-full pointer-events-none z-10" />
+            {showCharacters && (
+              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-1 bg-white dark:bg-zinc-200 border border-black rounded-full pointer-events-none z-10" />
+            )}
           </button>
         )}
 
         {/* ======================================================== */}
         {/* SPIDERMAN HANGING UNDER CROWN BOX RIG                    */}
         {/* ======================================================== */}
+        {showCharacters && (
         <div
           onClick={handleSpideyClick}
           onTouchEnd={(e) => {
@@ -1720,6 +1740,7 @@ export default function EmailCard({
             </svg>
           </div>
         </div>
+        )}
       </div>
 
       {/* Title Header: Symmetrically Balanced, Protected from Overlap */}
@@ -1818,6 +1839,7 @@ export default function EmailCard({
         )}
 
         {/* Tombol PILIH PAHLAWAN (ROSTER) */}
+        {showCharacters && (
         <button
           onClick={() => {
             playSound('pop');
@@ -1830,6 +1852,7 @@ export default function EmailCard({
           <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:rotate-45 transition-transform flex-shrink-0 text-yellow-300" />
           <span className="truncate">ROSTER</span>
         </button>
+        )}
 
         {/* Tombol SUARA NOTIFIKASI (Default: Mute) */}
         {onToggleSound && (
@@ -1860,6 +1883,25 @@ export default function EmailCard({
           </button>
         )}
 
+        {/* Tombol REFRESH MANUAL (Ditampilkan di toolbar saat mode karakter nonaktif) */}
+        {!showCharacters && (
+          <button
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-3 xs:px-4 py-2 sm:py-2.5 text-[11px] xs:text-xs flex items-center justify-center gap-1.5 sm:gap-2 group shadow-[2px_2px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)]"
+            title="Refresh Inbox Manual"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-300 flex-shrink-0 ${
+                isRefreshing ? 'animate-spin-fast' : 'group-hover:rotate-180'
+              }`}
+            />
+            <span className="font-mono-custom font-bold">
+              {isRefreshing ? 'MENYINKRONKAN...' : 'REFRESH'}
+            </span>
+          </button>
+        )}
+
         {/* Animated Custom Domain Dropdown */}
         {availableDomains.length >= 1 && (
           <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 w-full sm:w-auto">
@@ -1881,6 +1923,8 @@ export default function EmailCard({
       {/* ======================================================== */}
       {/* ARCADE BATTLE HUD: BOSS HP & ULTIMATE ENERGY             */}
       {/* ======================================================== */}
+      {showCharacters && (
+      <>
       <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 xs:gap-2.5 sm:gap-4 pt-2.5 xs:pt-3 pb-2.5 border-b border-dashed border-[var(--border-color)]">
         {/* Row 1 / Sisi Kiri: Boss Muzan HP & Combo Counter (Wide, Anti-Collapse) */}
         <div className="flex items-center gap-1.5 xs:gap-2 w-full sm:flex-1 sm:max-w-[320px]">
@@ -2606,6 +2650,8 @@ export default function EmailCard({
           </button>
         </div>
       </div>
+      </>
+      )}
 
       {/* Auto-Sync Live Status Indicator Badge */}
       <div className="mt-3.5 sm:mt-4 flex flex-wrap items-center justify-between gap-2 text-[10px] xs:text-[11px] font-mono-custom text-[var(--text-muted)]">
@@ -2640,7 +2686,7 @@ export default function EmailCard({
       {/* ======================================================== */}
       {/* MODAL: CHARACTER SELECT ROSTER (ARCADE FIGHTING STYLE)   */}
       {/* ======================================================== */}
-      {isCharModalOpen && (
+      {showCharacters && isCharModalOpen && (
         <div
           className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setIsCharModalOpen(false)}

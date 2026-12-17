@@ -19,6 +19,7 @@ interface WelcomeScreenProps {
   allowSkip?: boolean;
   isSoundEnabled?: boolean;
   isPreview?: boolean;
+  showCharacters?: boolean;
 }
 
 export default function WelcomeScreen({
@@ -28,6 +29,7 @@ export default function WelcomeScreen({
   allowSkip = true,
   isSoundEnabled,
   isPreview = false,
+  showCharacters = true,
 }: WelcomeScreenProps) {
   const [isStarted, setIsStarted] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -336,11 +338,12 @@ export default function WelcomeScreen({
       )}
 
       {/* Main Neo-Brutalist Arcade Box (Intrinsic Responsive Mobile Fit) */}
-      <div className="relative z-30 brutal-card my-auto bg-white dark:bg-[#0e121b] border-[3px] xs:border-[3.5px] sm:border-[4.5px] border-black p-3.5 xs:p-5 sm:p-7 max-w-[460px] w-full text-center shadow-[4px_4px_0px_#000] sm:shadow-[6px_6px_0px_#000] dark:shadow-[0_0_35px_rgba(0,200,255,0.14),4px_4px_0px_#000000] flex flex-col items-center transition-all duration-300">
+      <div className={`relative z-30 brutal-card my-auto bg-white dark:bg-[#0e121b] border-[3px] xs:border-[3.5px] sm:border-[4.5px] border-black p-3.5 xs:p-5 sm:p-7 max-w-[460px] w-full text-center shadow-[4px_4px_0px_#000] sm:shadow-[6px_6px_0px_#000] dark:shadow-[0_0_35px_rgba(0,200,255,0.14),4px_4px_0px_#000000] flex flex-col items-center transition-all duration-300 ${showCharacters ? '' : 'mt-auto'}`}>
         
         {/* ======================================================== */}
         {/* SQUAD DIORAMA SITTING OVER TOP BORDER (GIYU + NEKO + SHIBA) */}
         {/* ======================================================== */}
+        {showCharacters && (
         <div className="absolute -top-[48px] xs:-top-[54px] sm:-top-[60px] left-0 right-0 w-full flex items-end justify-between px-2 xs:px-4 sm:px-6 pointer-events-none z-40 select-none">
           {/* Left: Pixel Neko Gamer */}
           <div className="flex flex-col items-center anim-char-bob">
@@ -457,6 +460,7 @@ export default function WelcomeScreen({
             </div>
           </div>
         </div>
+        )}
 
         {/* 1. Status Badge: ARCADE SYSTEM (Clean Single Badge, No Audio Prompt/Keterangan) */}
         <div className="inline-flex items-center gap-1.5 bg-[#ffe600] border-2 border-black px-2.5 py-0.5 sm:px-3 sm:py-1 mb-2 sm:mb-3.5 shadow-[2px_2px_0px_#000]">

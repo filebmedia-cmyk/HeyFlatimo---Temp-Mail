@@ -12,6 +12,8 @@ import {
   saveHeroHeaderSettings,
   getWelcomeScreenSettings,
   saveWelcomeScreenSettings,
+  getCharactersSettings,
+  saveCharactersSettings,
 } from '@/lib/settings';
 import { getAdminCredentials, saveAdminCredentials, verifyAdminRequest } from '@/lib/auth';
 import {
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest) {
     const retention = await getRetentionSettings();
     const heroHeader = await getHeroHeaderSettings();
     const welcomeScreen = await getWelcomeScreenSettings();
+    const characters = await getCharactersSettings();
     const creds = await getAdminCredentials();
 
     return NextResponse.json({
@@ -57,6 +60,7 @@ export async function GET(req: NextRequest) {
       retention,
       heroHeader,
       welcomeScreen,
+      characters,
       credentials: {
         username: creds.username,
       },
@@ -240,6 +244,7 @@ export async function POST(req: NextRequest) {
 
     let updatedHeroHeader = null;
     let updatedWelcomeScreen = null;
+    let updatedCharacters = null;
 
     if (body.heroHeader) {
       updatedHeroHeader = await saveHeroHeaderSettings(body.heroHeader);
@@ -247,6 +252,10 @@ export async function POST(req: NextRequest) {
 
     if (body.welcomeScreen) {
       updatedWelcomeScreen = await saveWelcomeScreenSettings(body.welcomeScreen);
+    }
+
+    if (body.characters) {
+      updatedCharacters = await saveCharactersSettings(body.characters);
     }
 
     if (body.retention) {
@@ -267,6 +276,7 @@ export async function POST(req: NextRequest) {
     const retention = updatedRetention || (await getRetentionSettings());
     const heroHeader = updatedHeroHeader || (await getHeroHeaderSettings());
     const welcomeScreen = updatedWelcomeScreen || (await getWelcomeScreenSettings());
+    const characters = updatedCharacters || (await getCharactersSettings());
     const credentials = updatedCredentials || (await getAdminCredentials());
 
     return NextResponse.json({
@@ -278,6 +288,7 @@ export async function POST(req: NextRequest) {
       retention,
       heroHeader,
       welcomeScreen,
+      characters,
       credentials: {
         username: credentials.username,
       },

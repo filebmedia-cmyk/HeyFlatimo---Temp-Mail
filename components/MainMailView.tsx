@@ -23,6 +23,7 @@ interface MainMailViewProps {
   disableWelcome?: boolean;
   initialWelcomeEnabled?: boolean;
   initialWelcomeDisplayMode?: 'once_per_session' | 'once_per_device';
+  initialCharactersEnabled?: boolean;
 }
 
 function hasSeenWelcomeStorage(mode: 'once_per_session' | 'once_per_device'): boolean {
@@ -42,10 +43,12 @@ export default function MainMailView({
   disableWelcome = false,
   initialWelcomeEnabled = true,
   initialWelcomeDisplayMode = 'once_per_session',
+  initialCharactersEnabled = true,
 }: MainMailViewProps) {
   const [appName, setAppName] = useState('HeyFlatimo');
   const [isDark, setIsDark] = useState(false);
   const [activeView, setActiveView] = useState<'home' | 'split'>('home');
+  const [charactersEnabled, setCharactersEnabled] = useState<boolean>(initialCharactersEnabled);
 
   // Sound Notification State (Default: ON, immediately synchronized with localStorage)
   const [isSoundEnabled, setIsSoundEnabled] = useState<boolean>(() => {
@@ -284,6 +287,10 @@ export default function MainMailView({
                 : 'once_per_session';
             setWelcomeEnabled(nextEnabled);
             setWelcomeDisplayMode(nextMode);
+          }
+
+          if (configData.characters) {
+            setCharactersEnabled(Boolean(configData.characters.enabled));
           }
 
           if (configData.announcement && configData.announcement.enabled) {
@@ -775,6 +782,7 @@ export default function MainMailView({
             isSoundEnabled={isSoundEnabled}
             onToggleSound={handleToggleSound}
             heroHeader={heroHeader}
+            showCharacters={charactersEnabled}
             onOpenQrModal={() => {
               playSound('pop');
               setIsQrModalOpen(true);
@@ -934,6 +942,7 @@ export default function MainMailView({
         <WelcomeScreen
           appName={appName}
           isSoundEnabled={isSoundEnabled}
+          showCharacters={charactersEnabled}
           onComplete={() => {
             try {
               if (typeof window !== 'undefined') {

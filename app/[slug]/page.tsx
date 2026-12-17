@@ -1,5 +1,5 @@
 import MainMailView from '@/components/MainMailView';
-import { getWelcomeScreenSettings } from '@/lib/settings';
+import { getCharactersSettings, getWelcomeScreenSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,13 +11,17 @@ interface PageProps {
 
 export default async function SlugMailPage({ params }: PageProps) {
   const decodedSlug = params?.slug ? decodeURIComponent(params.slug) : '';
-  const welcomeSettings = await getWelcomeScreenSettings();
+  const [welcomeSettings, charactersSettings] = await Promise.all([
+    getWelcomeScreenSettings(),
+    getCharactersSettings(),
+  ]);
 
   return (
     <MainMailView
       initialSlug={decodedSlug}
       initialWelcomeEnabled={welcomeSettings.enabled}
       initialWelcomeDisplayMode={welcomeSettings.displayMode}
+      initialCharactersEnabled={charactersSettings.enabled}
     />
   );
 }

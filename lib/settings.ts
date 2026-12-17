@@ -287,3 +287,45 @@ export async function saveWelcomeScreenSettings(
 
   return updated;
 }
+
+export interface CharactersSettings {
+  enabled: boolean;
+}
+
+const DEFAULT_CHARACTERS_SETTINGS: CharactersSettings = {
+  enabled: true,
+};
+
+export async function getCharactersSettings(): Promise<CharactersSettings> {
+  try {
+    await connectToDatabase();
+    const setting = await Setting.findOne({ key: 'characters' }).lean();
+    if (setting && setting.value) {
+      const parsed = JSON.parse(setting.value);
+      return {
+        enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : DEFAULT_CHARACTERS_SETTINGS.enabled,
+      };
+    }
+  } catch (err) {
+    console.error('Error fetching characters settings:', err);
+  }
+  return DEFAULT_CHARACTERS_SETTINGS;
+}
+
+export async function saveCharactersSettings(
+  settings: Partial<CharactersSettings>
+): Promise<CharactersSettings> {
+  await connectToDatabase();
+  const current = await getCharactersSettings();
+  const updated: CharactersSettings = {
+    enabled: settings.enabled !== undefined ? Boolean(settings.enabled) : current.enabled,
+  };
+
+  await Setting.findOneAndUpdate(
+    { key: 'characters' },
+    { value: JSON.stringify(updated), updatedAt: new Date() },
+    { upsert: true, new: true }
+  );
+
+  return updated;
+}
