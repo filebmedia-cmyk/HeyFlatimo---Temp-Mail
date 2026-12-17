@@ -104,6 +104,7 @@ type AdminSection =
   | 'credentials'
   | 'access'
   | 'hero'
+  | 'welcome'
   | 'announcement'
   | 'cleaner';
 
@@ -256,6 +257,11 @@ export default function AdminPage() {
   const [heroTitleHighlightInput, setHeroTitleHighlightInput] = useState('INBOX');
   const [heroSubtitleInput, setHeroSubtitleInput] = useState('Terima kode OTP & verifikasi instan. Otomatis terhapus, aman & tanpa data pribadi.');
   const [isSavingHeroHeader, setIsSavingHeroHeader] = useState(false);
+
+  // Welcome Loading Screen State
+  const [welcomeEnabled, setWelcomeEnabled] = useState(true);
+  const [welcomeDisplayModeInput, setWelcomeDisplayModeInput] = useState<'once_per_session' | 'once_per_device'>('once_per_session');
+  const [isSavingWelcomeScreen, setIsSavingWelcomeScreen] = useState(false);
 
   // Telegram Bot State
   const [telegramEnabled, setTelegramEnabled] = useState(false);
@@ -828,6 +834,12 @@ export default function AdminPage() {
           if (data.heroHeader.titleHighlight !== undefined) setHeroTitleHighlightInput(data.heroHeader.titleHighlight);
           if (data.heroHeader.subtitle !== undefined) setHeroSubtitleInput(data.heroHeader.subtitle);
         }
+        if (data.welcomeScreen) {
+          setWelcomeEnabled(Boolean(data.welcomeScreen.enabled));
+          if (data.welcomeScreen.displayMode === 'once_per_device' || data.welcomeScreen.displayMode === 'once_per_session') {
+            setWelcomeDisplayModeInput(data.welcomeScreen.displayMode);
+          }
+        }
       }
     } catch (err) {
       console.error('Error fetching settings:', err);
@@ -1038,6 +1050,52 @@ export default function AdminPage() {
     setHeroTitleHighlightInput('INBOX');
     setHeroSubtitleInput('Terima kode OTP & verifikasi instan. Otomatis terhapus, aman & tanpa data pribadi.');
     showToast('Teks header direset ke bawaan sistem.', 'info');
+  };
+
+  const handleSaveWelcomeScreen = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingWelcomeScreen(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({
+          section: 'welcomeScreen',
+          data: {
+            enabled: welcomeEnabled,
+            displayMode: welcomeDisplayModeInput,
+          },
+          welcomeScreen: {
+            enabled: welcomeEnabled,
+            displayMode: welcomeDisplayModeInput,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('tmail_welcome_enabled', welcomeEnabled ? 'true' : 'false');
+            localStorage.setItem('tmail_welcome_mode', welcomeDisplayModeInput);
+          } catch {}
+        }
+        showToast(
+          welcomeEnabled
+            ? 'Loading Screen Welcome berhasil diaktifkan (ON)!'
+            : 'Loading Screen Welcome berhasil dinonaktifkan (OFF)!',
+          'success'
+        );
+      } else {
+        playSound('error');
+        showToast(data.error || 'Gagal menyimpan pengaturan welcome screen', 'error');
+      }
+    } catch (err) {
+      playSound('error');
+      showToast('Koneksi gagal saat menyimpan pengaturan welcome screen', 'error');
+    } finally {
+      setIsSavingWelcomeScreen(false);
+    }
   };
 
   const handleTestTelegramConnection = async () => {
@@ -1433,6 +1491,7 @@ if (!empty($otpData['found'])) {
     { id: 'credentials' as const, label: 'Kredensial Admin', icon: User, badge: null },
     { id: 'access' as const, label: 'Kode Akses TMail', icon: Lock, badge: accessEnabled ? 'ON' : 'OFF' },
     { id: 'hero' as const, label: 'Kustom Banner & Header', icon: Sparkles, badge: 'UI' },
+    { id: 'welcome' as const, label: 'Welcome Loading Screen', icon: Power, badge: welcomeEnabled ? 'ON' : 'OFF' },
     { id: 'announcement' as const, label: 'Pop-Up Broadcast', icon: Megaphone, badge: announcementEnabled ? 'ON' : 'OFF' },
     { id: 'cleaner' as const, label: 'Database Cleaner', icon: Database, badge: '72 Jam' },
   ];
@@ -1940,7 +1999,7 @@ if (!empty($otpData['found'])) {
                     <div className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
                       AKSES CEPAT MODUL ADMIN:
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                       <button
                         type="button"
                         onClick={() => { playSound('click'); setActiveSection('domains'); }}
@@ -1979,6 +2038,16 @@ if (!empty($otpData['found'])) {
                         <Sparkles className="w-4 h-4 text-[var(--color-yellow)] mb-1" />
                         <div className="text-[11px] font-mono-custom font-black">BANNER HEADER</div>
                         <div className="text-[9px] text-[var(--text-muted)]">Kustom Teks</div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { playSound('click'); setActiveSection('welcome'); }}
+                        className="brutal-btn bg-[#f8fbff] dark:bg-zinc-900 p-2.5 text-left border-[2px] border-[var(--border-color)] shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-cyan-50 cursor-pointer"
+                      >
+                        <Power className={`w-4 h-4 mb-1 ${welcomeEnabled ? 'text-[var(--color-green)]' : 'text-zinc-400'}`} />
+                        <div className="text-[11px] font-mono-custom font-black">WELCOME SCREEN</div>
+                        <div className="text-[9px] text-[var(--text-muted)]">{welcomeEnabled ? 'ON (Aktif)' : 'OFF (Mati)'}</div>
                       </button>
 
                       <button
@@ -4014,6 +4083,181 @@ if (!empty($otpData['found'])) {
                     >
                       <Save className="w-4 h-4" />
                       <span>{isSavingHeroHeader ? 'MENYIMPAN...' : 'SIMPAN TEKS HEADER'}</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* 8B. WELCOME LOADING SCREEN (ON / OFF) */}
+            {activeSection === 'welcome' && (
+              <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] w-full max-w-full overflow-hidden min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 mb-4 sm:mb-5 pb-3 border-b-2 border-dashed border-[var(--border-color)]">
+                  <div className="flex items-center gap-2 sm:gap-2.5">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[var(--color-yellow)] text-black border-2 border-[var(--border-color)] flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
+                      <Power className="w-4 h-4 sm:w-5 sm:h-5 text-black" />
+                    </div>
+                    <div>
+                      <h3 className="font-heading font-black text-base xs:text-lg sm:text-xl uppercase tracking-tight text-[var(--text-main)]">
+                        WELCOME LOADING SCREEN (ARCADE INTRO)
+                      </h3>
+                      <p className="text-[11px] xs:text-xs font-mono-custom text-[var(--text-muted)]">
+                        Atur apakah layar loading intro Arcade ditampilkan saat pengunjung membuka web atau langsung masuk ke inbox.
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 cursor-pointer select-none self-start sm:self-auto">
+                    <input
+                      type="checkbox"
+                      checked={welcomeEnabled}
+                      onChange={(e) => {
+                        playSound('click');
+                        setWelcomeEnabled(e.target.checked);
+                      }}
+                      className="w-4 h-4 accent-[var(--color-green)]"
+                    />
+                    <span className="text-xs font-mono-custom font-black uppercase">
+                      {welcomeEnabled ? 'WELCOME SCREEN ON' : 'WELCOME SCREEN OFF'}
+                    </span>
+                  </label>
+                </div>
+
+                <form onSubmit={handleSaveWelcomeScreen} className="space-y-4">
+                  {/* Pilihan ON / OFF */}
+                  <div className="p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] border-[var(--border-color)] space-y-2.5">
+                    <label className="block text-[11px] xs:text-xs font-black uppercase font-mono-custom text-[var(--text-main)]">
+                      Status Tampilan Loading Screen Welcome:
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound('click');
+                          setWelcomeEnabled(true);
+                        }}
+                        className={`p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
+                          welcomeEnabled
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 border-[var(--color-green)] shadow-[2.5px_2.5px_0px_var(--shadow-color)]'
+                            : 'bg-white dark:bg-zinc-900 border-[var(--border-color)] opacity-75 hover:opacity-100 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                            ON (AKTIF)
+                          </span>
+                          <span className="bg-[var(--color-green)] text-white text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] uppercase">
+                            TAMPILKAN
+                          </span>
+                        </div>
+                        <p className="text-[10px] font-mono-custom text-[var(--text-muted)] leading-relaxed">
+                          Menampilkan layar loading animasi Arcade Welcome sebelum masuk ke halaman utama email sementara.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound('click');
+                          setWelcomeEnabled(false);
+                        }}
+                        className={`p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
+                          !welcomeEnabled
+                            ? 'bg-rose-50 dark:bg-rose-950/60 border-[var(--color-red)] shadow-[2.5px_2.5px_0px_var(--shadow-color)]'
+                            : 'bg-white dark:bg-zinc-900 border-[var(--border-color)] opacity-75 hover:opacity-100 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                            OFF (NONAKTIF)
+                          </span>
+                          <span className="bg-[var(--color-red)] text-white text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] uppercase">
+                            LEWATI
+                          </span>
+                        </div>
+                        <p className="text-[10px] font-mono-custom text-[var(--text-muted)] leading-relaxed">
+                          Langsung membuka halaman utama inbox tanpa loading screen welcome (bebas spam saat masuk web).
+                        </p>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Frekuensi jika ON */}
+                  <div className={`p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] border-[var(--border-color)] space-y-2 transition-opacity ${!welcomeEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <label className="block text-[11px] xs:text-xs font-black uppercase font-mono-custom text-[var(--text-main)]">
+                      Frekuensi Kemunculan (Saat Status ON):
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound('click');
+                          setWelcomeDisplayModeInput('once_per_session');
+                        }}
+                        className={`p-2.5 sm:p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
+                          welcomeDisplayModeInput === 'once_per_session'
+                            ? 'bg-sky-50 dark:bg-sky-950/60 border-[var(--color-blue)] shadow-[2.5px_2.5px_0px_var(--shadow-color)]'
+                            : 'bg-white dark:bg-zinc-900 border-[var(--border-color)] opacity-75 hover:opacity-100 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                            1x Per Sesi Tab
+                          </span>
+                          <span className="bg-[var(--color-blue)] text-white text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] uppercase">
+                            SESSION
+                          </span>
+                        </div>
+                        <p className="text-[10px] font-mono-custom text-[var(--text-muted)] leading-relaxed">
+                          Muncul 1 kali per sesi tab/browser (SessionStorage). Jika buka tab baru, akan muncul lagi.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound('click');
+                          setWelcomeDisplayModeInput('once_per_device');
+                        }}
+                        className={`p-2.5 sm:p-3 text-left border-[2px] transition-all cursor-pointer flex flex-col justify-between ${
+                          welcomeDisplayModeInput === 'once_per_device'
+                            ? 'bg-sky-50 dark:bg-sky-950/60 border-[var(--color-blue)] shadow-[2.5px_2.5px_0px_var(--shadow-color)]'
+                            : 'bg-white dark:bg-zinc-900 border-[var(--border-color)] opacity-75 hover:opacity-100 hover:bg-zinc-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                            1x Per Perangkat
+                          </span>
+                          <span className="bg-[var(--color-green)] text-white text-[8px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] uppercase">
+                            ANTI SPAM
+                          </span>
+                        </div>
+                        <p className="text-[10px] font-mono-custom text-[var(--text-muted)] leading-relaxed">
+                          Muncul hanya 1 kali per browser/perangkat (LocalStorage). Tidak muncul lagi saat buka tab baru.
+                        </p>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                    <Link
+                      href="/preview-welcome"
+                      target="_blank"
+                      onClick={() => playSound('click')}
+                      className="brutal-btn bg-zinc-200 dark:bg-zinc-800 text-black dark:text-white px-3.5 py-2 text-xs font-black flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)]"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>PREVIEW ANIMASI</span>
+                    </Link>
+
+                    <button
+                      type="submit"
+                      disabled={isSavingWelcomeScreen}
+                      className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 px-4 xs:px-6 py-2 sm:py-2.5 text-xs font-black flex items-center gap-2 cursor-pointer shadow-[2.5px_2.5px_0px_var(--shadow-color)]"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{isSavingWelcomeScreen ? 'MENYIMPAN...' : 'SIMPAN PENGATURAN WELCOME'}</span>
                     </button>
                   </div>
                 </form>

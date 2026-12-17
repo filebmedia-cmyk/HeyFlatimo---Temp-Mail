@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getAccessSettings, getAnnouncementSettings, getHeroHeaderSettings } from '@/lib/settings';
+import {
+  getAccessSettings,
+  getAnnouncementSettings,
+  getHeroHeaderSettings,
+  getWelcomeScreenSettings,
+} from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +13,7 @@ export async function GET() {
     const access = await getAccessSettings();
     const announcement = await getAnnouncementSettings();
     const heroHeader = await getHeroHeaderSettings();
+    const welcomeScreen = await getWelcomeScreenSettings();
 
     return NextResponse.json({
       success: true,
@@ -18,6 +24,10 @@ export async function GET() {
         titlePrefix: heroHeader.titlePrefix,
         titleHighlight: heroHeader.titleHighlight,
         subtitle: heroHeader.subtitle,
+      },
+      welcomeScreen: {
+        enabled: Boolean(welcomeScreen.enabled),
+        displayMode: welcomeScreen.displayMode || 'once_per_session',
       },
       announcement: {
         enabled: announcement.enabled,

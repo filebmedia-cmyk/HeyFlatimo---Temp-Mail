@@ -10,6 +10,8 @@ import {
   saveRetentionSettings,
   getHeroHeaderSettings,
   saveHeroHeaderSettings,
+  getWelcomeScreenSettings,
+  saveWelcomeScreenSettings,
 } from '@/lib/settings';
 import { getAdminCredentials, saveAdminCredentials, verifyAdminRequest } from '@/lib/auth';
 import {
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
     const telegram = await getTelegramSettings();
     const retention = await getRetentionSettings();
     const heroHeader = await getHeroHeaderSettings();
+    const welcomeScreen = await getWelcomeScreenSettings();
     const creds = await getAdminCredentials();
 
     return NextResponse.json({
@@ -53,6 +56,7 @@ export async function GET(req: NextRequest) {
       telegram,
       retention,
       heroHeader,
+      welcomeScreen,
       credentials: {
         username: creds.username,
       },
@@ -235,9 +239,14 @@ export async function POST(req: NextRequest) {
     }
 
     let updatedHeroHeader = null;
+    let updatedWelcomeScreen = null;
 
     if (body.heroHeader) {
       updatedHeroHeader = await saveHeroHeaderSettings(body.heroHeader);
+    }
+
+    if (body.welcomeScreen) {
+      updatedWelcomeScreen = await saveWelcomeScreenSettings(body.welcomeScreen);
     }
 
     if (body.retention) {
@@ -257,6 +266,7 @@ export async function POST(req: NextRequest) {
     const telegram = updatedTelegram || (await getTelegramSettings());
     const retention = updatedRetention || (await getRetentionSettings());
     const heroHeader = updatedHeroHeader || (await getHeroHeaderSettings());
+    const welcomeScreen = updatedWelcomeScreen || (await getWelcomeScreenSettings());
     const credentials = updatedCredentials || (await getAdminCredentials());
 
     return NextResponse.json({
@@ -267,6 +277,7 @@ export async function POST(req: NextRequest) {
       telegram,
       retention,
       heroHeader,
+      welcomeScreen,
       credentials: {
         username: credentials.username,
       },

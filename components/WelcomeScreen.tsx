@@ -18,6 +18,7 @@ interface WelcomeScreenProps {
   autoDismissDelay?: number;
   allowSkip?: boolean;
   isSoundEnabled?: boolean;
+  isPreview?: boolean;
 }
 
 export default function WelcomeScreen({
@@ -26,6 +27,7 @@ export default function WelcomeScreen({
   autoDismissDelay = 2800,
   allowSkip = true,
   isSoundEnabled,
+  isPreview = false,
 }: WelcomeScreenProps) {
   const [isStarted, setIsStarted] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -160,6 +162,7 @@ export default function WelcomeScreen({
   return (
     <div
       id="welcome-screen-root"
+      data-preview={isPreview ? 'true' : undefined}
       suppressHydrationWarning
       className={`fixed inset-0 z-50 h-[100dvh] w-full overflow-y-auto overflow-x-hidden flex flex-col items-center justify-center p-3 xs:p-4 sm:p-6 bg-[#f0f4f8]/95 dark:bg-[#07080c]/95 backdrop-blur-md transition-all duration-500 ${
         isExiting ? '-translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'

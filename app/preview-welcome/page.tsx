@@ -25,6 +25,7 @@ export default function PreviewWelcomePage() {
           appName="HeyFlatimo"
           autoDismissDelay={3000}
           isSoundEnabled={soundActive}
+          isPreview={true}
           onComplete={() => setShowWelcome(false)}
         />
       )}

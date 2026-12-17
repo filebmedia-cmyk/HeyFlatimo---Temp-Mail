@@ -57,8 +57,14 @@ export default function RootLayout({
                   }
 
                   // Instantly check if this session needs the welcome arcade animation
-                  var welcomeSeen = sessionStorage.getItem('tmail_welcome_seen');
-                  if (!welcomeSeen) {
+                  var path = window.location.pathname || '';
+                  var isMailPage = !path.startsWith('/admin') && !path.startsWith('/preview-welcome');
+                  var welcomeEnabledCache = localStorage.getItem('tmail_welcome_enabled');
+                  var welcomeModeCache = localStorage.getItem('tmail_welcome_mode');
+                  var welcomeSeen = welcomeModeCache === 'once_per_device'
+                    ? localStorage.getItem('tmail_welcome_seen')
+                    : sessionStorage.getItem('tmail_welcome_seen');
+                  if (isMailPage && welcomeEnabledCache !== 'false' && !welcomeSeen) {
                     document.documentElement.classList.add('welcome-pending');
                   }
                 } catch (e) {}

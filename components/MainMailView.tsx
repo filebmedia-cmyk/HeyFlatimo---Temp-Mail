@@ -21,9 +21,28 @@ const AUTO_SYNC_INTERVAL = 3; // 3 Detik Realtime
 interface MainMailViewProps {
   initialSlug?: string;
   disableWelcome?: boolean;
+  initialWelcomeEnabled?: boolean;
+  initialWelcomeDisplayMode?: 'once_per_session' | 'once_per_device';
 }
 
-export default function MainMailView({ initialSlug, disableWelcome = false }: MainMailViewProps) {
+function hasSeenWelcomeStorage(mode: 'once_per_session' | 'once_per_device'): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (mode === 'once_per_device') {
+      return Boolean(localStorage.getItem('tmail_welcome_seen'));
+    }
+    return Boolean(sessionStorage.getItem('tmail_welcome_seen'));
+  } catch {
+    return false;
+  }
+}
+
+export default function MainMailView({
+  initialSlug,
+  disableWelcome = false,
+  initialWelcomeEnabled = true,
+  initialWelcomeDisplayMode = 'once_per_session',
+}: MainMailViewProps) {
   const [appName, setAppName] = useState('HeyFlatimo');
   const [isDark, setIsDark] = useState(false);
   const [activeView, setActiveView] = useState<'home' | 'split'>('home');
@@ -50,31 +69,43 @@ export default function MainMailView({ initialSlug, disableWelcome = false }: Ma
   const [isAccessLocked, setIsAccessLocked] = useState(false);
   const [accessMessage, setAccessMessage] = useState('Silakan masukkan kode akses untuk menggunakan layanan email.');
 
-  // Welcome Arcade Animation Screen (Instant zero-delay initialization)
+  // Welcome Arcade Animation Screen (Controlled by Admin Setting & Session/Device Cache)
+  const [welcomeEnabled, setWelcomeEnabled] = useState<boolean>(initialWelcomeEnabled);
+  const [welcomeDisplayMode, setWelcomeDisplayMode] = useState<'once_per_session' | 'once_per_device'>(
+    initialWelcomeDisplayMode
+  );
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
+    if (disableWelcome || !initialWelcomeEnabled) {
+      return false;
+    }
     if (typeof window !== 'undefined') {
-      try {
-        return !sessionStorage.getItem('tmail_welcome_seen');
-      } catch (e) {
-        return false;
-      }
+      return !hasSeenWelcomeStorage(initialWelcomeDisplayMode);
     }
     return true;
   });
 
   useEffect(() => {
     try {
-      if (typeof window !== 'undefined') {
-        const hasSeen = sessionStorage.getItem('tmail_welcome_seen');
-        if (hasSeen) {
-          setShowWelcome(false);
-          document.documentElement.classList.remove('welcome-pending');
-        } else {
-          document.documentElement.classList.add('welcome-pending');
-        }
+      if (typeof window === 'undefined') return;
+      localStorage.setItem('tmail_welcome_enabled', welcomeEnabled ? 'true' : 'false');
+      localStorage.setItem('tmail_welcome_mode', welcomeDisplayMode);
+
+      if (disableWelcome || !welcomeEnabled) {
+        setShowWelcome(false);
+        document.documentElement.classList.remove('welcome-pending');
+        return;
+      }
+
+      const hasSeen = hasSeenWelcomeStorage(welcomeDisplayMode);
+      if (hasSeen) {
+        setShowWelcome(false);
+        document.documentElement.classList.remove('welcome-pending');
+      } else {
+        setShowWelcome(true);
+        document.documentElement.classList.add('welcome-pending');
       }
     } catch (e) {}
-  }, []);
+  }, [welcomeEnabled, welcomeDisplayMode, disableWelcome]);
 
   // Announcement State
   const [announcementData, setAnnouncementData] = useState<{
@@ -243,6 +274,16 @@ export default function MainMailView({ initialSlug, disableWelcome = false }: Ma
               titleHighlight: configData.heroHeader.titleHighlight || 'INBOX',
               subtitle: configData.heroHeader.subtitle || 'Terima kode OTP & verifikasi instan. Otomatis terhapus, aman & tanpa data pribadi.',
             });
+          }
+
+          if (configData.welcomeScreen) {
+            const nextEnabled = Boolean(configData.welcomeScreen.enabled);
+            const nextMode =
+              configData.welcomeScreen.displayMode === 'once_per_device'
+                ? 'once_per_device'
+                : 'once_per_session';
+            setWelcomeEnabled(nextEnabled);
+            setWelcomeDisplayMode(nextMode);
           }
 
           if (configData.announcement && configData.announcement.enabled) {
@@ -888,8 +929,8 @@ export default function MainMailView({ initialSlug, disableWelcome = false }: Ma
         }}
       />
 
-      {/* Arcade Welcome Screen (First visit per browser session) */}
-      {!disableWelcome && showWelcome && (
+      {/* Arcade Welcome Screen (Controlled via Admin Settings) */}
+      {!disableWelcome && welcomeEnabled && showWelcome && (
         <WelcomeScreen
           appName={appName}
           isSoundEnabled={isSoundEnabled}
@@ -897,6 +938,9 @@ export default function MainMailView({ initialSlug, disableWelcome = false }: Ma
             try {
               if (typeof window !== 'undefined') {
                 sessionStorage.setItem('tmail_welcome_seen', 'true');
+                if (welcomeDisplayMode === 'once_per_device') {
+                  localStorage.setItem('tmail_welcome_seen', 'true');
+                }
                 document.documentElement.classList.remove('welcome-pending');
               }
             } catch (e) {}

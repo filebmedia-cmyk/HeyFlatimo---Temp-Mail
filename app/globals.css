@@ -13,7 +13,7 @@
 @tailwind utilities;
 
 /* Zero-delay instant welcome screen visibility guard */
-html:not(.welcome-pending) #welcome-screen-root {
+html:not(.welcome-pending) #welcome-screen-root:not([data-preview="true"]) {
   display: none !important;
 }
 

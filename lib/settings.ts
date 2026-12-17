@@ -238,3 +238,52 @@ export async function saveHeroHeaderSettings(settings: Partial<HeroHeaderSetting
 
   return updated;
 }
+
+export interface WelcomeScreenSettings {
+  enabled: boolean;
+  displayMode: 'once_per_session' | 'once_per_device';
+}
+
+const DEFAULT_WELCOME_SCREEN_SETTINGS: WelcomeScreenSettings = {
+  enabled: true,
+  displayMode: 'once_per_session',
+};
+
+export async function getWelcomeScreenSettings(): Promise<WelcomeScreenSettings> {
+  try {
+    await connectToDatabase();
+    const setting = await Setting.findOne({ key: 'welcome_screen' }).lean();
+    if (setting && setting.value) {
+      const parsed = JSON.parse(setting.value);
+      return {
+        enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : DEFAULT_WELCOME_SCREEN_SETTINGS.enabled,
+        displayMode: parsed.displayMode === 'once_per_device' ? 'once_per_device' : 'once_per_session',
+      };
+    }
+  } catch (err) {
+    console.error('Error fetching welcome screen settings:', err);
+  }
+  return DEFAULT_WELCOME_SCREEN_SETTINGS;
+}
+
+export async function saveWelcomeScreenSettings(
+  settings: Partial<WelcomeScreenSettings>
+): Promise<WelcomeScreenSettings> {
+  await connectToDatabase();
+  const current = await getWelcomeScreenSettings();
+  const updated: WelcomeScreenSettings = {
+    enabled: settings.enabled !== undefined ? Boolean(settings.enabled) : current.enabled,
+    displayMode:
+      settings.displayMode === 'once_per_device' || settings.displayMode === 'once_per_session'
+        ? settings.displayMode
+        : current.displayMode,
+  };
+
+  await Setting.findOneAndUpdate(
+    { key: 'welcome_screen' },
+    { value: JSON.stringify(updated), updatedAt: new Date() },
+    { upsert: true, new: true }
+  );
+
+  return updated;
+}
