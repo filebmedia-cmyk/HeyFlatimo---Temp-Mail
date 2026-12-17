@@ -78,8 +78,9 @@ export default function SplitInbox({
         }`}
       >
         <button
+          type="button"
           onClick={onBackToHome}
-          className="brutal-btn bg-[var(--color-yellow)] text-black hover:bg-yellow-400 px-2.5 xs:px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 group shadow-[2px_2px_0px_var(--shadow-color)]"
+          className="brutal-btn bg-[var(--color-yellow)] text-black hover:bg-yellow-400 px-2 xs:px-3 sm:px-4 py-1.5 sm:py-2 text-[10px] xs:text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 group shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0 whitespace-nowrap"
           title="Kembali ke tampilan Beranda"
         >
           <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:-translate-x-0.5 transition-transform flex-shrink-0" />
@@ -88,26 +89,26 @@ export default function SplitInbox({
         </button>
 
         {/* Current Email Badge with Animated Beacon */}
-        <div className="flex flex-col items-center mx-1 xs:mx-2 overflow-hidden max-w-[160px] xs:max-w-[220px] sm:max-w-md select-none">
+        <div className="flex flex-col items-center mx-1 xs:mx-2 overflow-hidden min-w-0 flex-1 sm:flex-initial sm:max-w-md select-none">
           <span className="font-heading font-black text-xs xs:text-sm sm:text-base truncate w-full text-center text-[var(--color-blue)] uppercase">
             {currentEmail}
           </span>
-          <div className="flex items-center gap-1.5 text-[8px] xs:text-[9px] font-mono-custom bg-[#ecfdf5] dark:bg-emerald-950 text-[#065f46] dark:text-[#6ee7b7] px-2 py-0.2 mt-0.5 border border-[var(--border-color)] font-black truncate motion-live-badge">
+          <div className="flex items-center gap-1.5 text-[8px] xs:text-[9px] font-mono-custom bg-[#ecfdf5] dark:bg-emerald-950 text-[#065f46] dark:text-[#6ee7b7] px-2 py-0.2 mt-0.5 border border-[var(--border-color)] font-black truncate max-w-full motion-live-badge">
             <span className="relative flex items-center justify-center w-2 h-2 flex-shrink-0">
               <span className="motion-radar-ring" />
               <span className="relative w-1.5 h-1.5 rounded-full bg-[var(--color-green)]" />
             </span>
-            <span>INBOX READY &bull; {messages.length} PESAN</span>
+            <span className="truncate">INBOX READY &bull; {messages.length} PESAN</span>
           </div>
         </div>
 
         {/* Refresh, Theme, Sound & Clear Controls */}
-        <div className="flex items-center gap-1.5 xs:gap-2">
+        <div className="flex items-center gap-1 xs:gap-1.5 sm:gap-2 flex-shrink-0">
           {onToggleTheme && (
             <button
               type="button"
               onClick={onToggleTheme}
-              className="brutal-btn bg-[var(--color-yellow)] dark:bg-zinc-800 text-black dark:text-[var(--color-yellow)] w-8 h-8 xs:w-9 xs:h-9 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)]"
+              className="brutal-btn bg-[var(--color-yellow)] dark:bg-zinc-800 text-black dark:text-[var(--color-yellow)] w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 p-0 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0"
               title="Ganti Tema Gelap / Terang"
             >
               {isDark ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
@@ -118,7 +119,7 @@ export default function SplitInbox({
             <button
               type="button"
               onClick={onToggleSound}
-              className={`brutal-btn w-8 h-8 xs:w-9 xs:h-9 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)] ${
+              className={`brutal-btn w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 p-0 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0 ${
                 isSoundEnabled
                   ? 'bg-[var(--color-purple)] text-white hover:bg-purple-700'
                   : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
@@ -145,7 +146,7 @@ export default function SplitInbox({
             type="button"
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 w-8 h-8 xs:w-9 xs:h-9 sm:w-9 sm:h-9 flex items-center justify-center group shadow-[2px_2px_0px_var(--shadow-color)]"
+            className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 p-0 flex items-center justify-center group shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0"
             title="Refresh Inbox"
           >
             <RefreshCw
