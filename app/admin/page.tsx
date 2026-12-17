@@ -1584,7 +1584,7 @@ if (!empty($otpData['found'])) {
   });
 
   return (
-    <div className="min-h-screen bg-transparent flex flex-col selection:bg-[var(--color-blue)] selection:text-white max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-transparent flex flex-col selection:bg-[var(--color-blue)] selection:text-white max-w-full overflow-x-clip">
       <Toast message={toastMsg} type={toastType} onClose={() => setToastMsg(null)} />
 
       {!isLoggedIn ? (
@@ -1840,7 +1840,7 @@ if (!empty($otpData['found'])) {
           )}
 
           {/* DESKTOP SIDEBAR (>= lg) */}
-          <aside className="hidden lg:flex flex-col w-64 xl:w-72 bg-[var(--card-bg)] border-r-[3.5px] border-[var(--border-color)] h-screen sticky top-0 shadow-[4px_0px_0px_var(--shadow-color)] z-30 flex-shrink-0 justify-between select-none p-4 xl:p-5 overflow-y-auto">
+          <aside className="hidden lg:flex flex-col w-64 xl:w-72 bg-[var(--card-bg)] border-r-[3.5px] border-[var(--border-color)] h-screen lg:fixed lg:inset-y-0 lg:left-0 shadow-[4px_0px_0px_var(--shadow-color)] z-30 flex-shrink-0 justify-between select-none p-4 xl:p-5 overflow-y-auto">
             <div className="space-y-4 xl:space-y-5">
               {/* Brand Logo Header */}
               <Link
@@ -1972,7 +1972,8 @@ if (!empty($otpData['found'])) {
           </aside>
 
           {/* MAIN CONTENT AREA */}
-          <main className="flex-1 min-w-0 p-3 xs:p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full overflow-y-auto">
+          <div className="flex-1 min-w-0 lg:pl-64 xl:pl-72 w-full">
+            <main className="p-3 xs:p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full overflow-x-hidden">
             {/* 1. RINGKASAN STATUS SISTEM (DASHBOARD) */}
             {activeSection === 'dashboard' && (
               <div className="space-y-5 sm:space-y-6">
@@ -4807,7 +4808,8 @@ if (!empty($otpData['found'])) {
                 </div>
               </div>
             )}
-          </main>
+            </main>
+          </div>
         </div>
       )}
 

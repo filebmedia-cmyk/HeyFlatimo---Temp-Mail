@@ -40,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" suppressHydrationWarning className="max-w-full overflow-x-hidden">
+    <html lang="id" suppressHydrationWarning className="max-w-full overflow-x-clip">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -73,9 +73,9 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="antialiased selection:bg-indigo-500 selection:text-white relative min-h-screen max-w-full overflow-x-hidden">
+      <body className="antialiased selection:bg-indigo-500 selection:text-white relative min-h-screen max-w-full overflow-x-clip">
         <PsBackground />
-        <div className="relative z-10 min-h-screen flex flex-col w-full max-w-full overflow-x-hidden">{children}</div>
+        <div className="relative z-10 min-h-screen flex flex-col w-full max-w-full overflow-x-clip">{children}</div>
       </body>
     </html>
   );
