@@ -3378,36 +3378,56 @@ if (!empty($otpData['found'])) {
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
-                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
-                            REQ API (24 JAM)
+                        <div className="p-2 bg-sky-50/80 dark:bg-sky-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-blue)]">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="text-[9px] font-mono-custom font-bold text-sky-900 dark:text-sky-200 uppercase">
+                              REQ API (24 JAM)
+                            </span>
+                            <span className="px-1 py-0.2 bg-[var(--color-blue)] text-white text-[8px] font-mono-custom font-black border border-black">
+                              API
+                            </span>
                           </div>
                           <div className="text-sm sm:text-base font-heading font-black text-[var(--color-blue)]">
                             {sumReq24h.toLocaleString('id-ID')}
                           </div>
                         </div>
 
-                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
-                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
-                            TOTAL REQ ALL-TIME
+                        <div className="p-2 bg-purple-50/80 dark:bg-purple-950/30 border border-[var(--border-color)] border-l-[4px] border-l-purple-500">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="text-[9px] font-mono-custom font-bold text-purple-900 dark:text-purple-200 uppercase">
+                              TOTAL REQ ALL-TIME
+                            </span>
+                            <span className="px-1 py-0.2 bg-purple-600 text-white text-[8px] font-mono-custom font-black border border-black">
+                              ALL
+                            </span>
                           </div>
-                          <div className="text-sm sm:text-base font-heading font-black text-[var(--text-main)]">
+                          <div className="text-sm sm:text-base font-heading font-black text-purple-700 dark:text-purple-300">
                             {sumReqAll.toLocaleString('id-ID')}
                           </div>
                         </div>
 
-                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
-                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
-                            PESAN AKTIF DI DB
+                        <div className="p-2 bg-emerald-50/80 dark:bg-emerald-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-green)]">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="text-[9px] font-mono-custom font-bold text-emerald-900 dark:text-emerald-200 uppercase">
+                              PESAN AKTIF DI DB
+                            </span>
+                            <span className="px-1 py-0.2 bg-[var(--color-green)] text-white text-[8px] font-mono-custom font-black border border-black">
+                              MAIL
+                            </span>
                           </div>
                           <div className="text-sm sm:text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
                             {sumActiveMsgs.toLocaleString('id-ID')}
                           </div>
                         </div>
 
-                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
-                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
-                            DOMAIN TERAKTIF
+                        <div className="p-2 bg-amber-50/80 dark:bg-amber-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-orange)]">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="text-[9px] font-mono-custom font-bold text-amber-900 dark:text-amber-200 uppercase">
+                              DOMAIN TERAKTIF
+                            </span>
+                            <span className="px-1 py-0.2 bg-[var(--color-orange)] text-white text-[8px] font-mono-custom font-black border border-black">
+                              TOP
+                            </span>
                           </div>
                           <div className="text-xs sm:text-sm font-mono-custom font-black text-[var(--color-orange)] truncate">
                             {topDomain && ((topDomain.totalRequests || 0) > 0 || (topDomain.activeMessages || 0) > 0)
@@ -3437,6 +3457,12 @@ if (!empty($otpData['found'])) {
                       const activeMsgs = typeof domItem === 'object' ? Number(domItem.activeMessages || 0) : 0;
                       const activeBoxes = typeof domItem === 'object' ? Number(domItem.activeMailboxes || 0) : 0;
                       const lastUsedAt = typeof domItem === 'object' ? domItem.lastUsedAt : null;
+                      const trafficLevel: 'high' | 'active' | 'idle' =
+                        req24h >= 50 || emails24h >= 20
+                          ? 'high'
+                          : reqTotal > 0 || emailsTotal > 0 || activeMsgs > 0
+                          ? 'active'
+                          : 'idle';
                       const dnsKey = dom.trim().toLowerCase();
                       const dnsResult = dnsCheckResults[dnsKey];
                       const isCheckingDns = Boolean(checkingDnsDomains[dnsKey]);
@@ -3454,7 +3480,15 @@ if (!empty($otpData['found'])) {
                                   <Crown className="w-3 h-3 text-black fill-black" />
                                 </div>
                               ) : (
-                                <span className="w-2 h-2 rounded-full bg-[var(--color-green)] motion-pulse-dot flex-shrink-0" />
+                                <span
+                                  className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border border-black ${
+                                    trafficLevel === 'high'
+                                      ? 'bg-[var(--color-orange)] motion-pulse-dot'
+                                      : trafficLevel === 'active'
+                                      ? 'bg-[var(--color-green)] motion-pulse-dot'
+                                      : 'bg-zinc-400'
+                                  }`}
+                                />
                               )}
                               <span className="font-mono-custom font-bold text-xs sm:text-sm break-all">
                                 @{dom}
@@ -3462,6 +3496,19 @@ if (!empty($otpData['found'])) {
                             </div>
 
                             <div className="flex items-center gap-1.5 flex-shrink-0 ml-1">
+                              <span
+                                className={`px-1.5 py-0.5 text-[8px] font-mono-custom font-black border border-[var(--border-color)] uppercase ${
+                                  trafficLevel === 'high'
+                                    ? 'bg-[var(--color-orange)] text-white'
+                                    : trafficLevel === 'active'
+                                    ? 'bg-[var(--color-green)] text-white'
+                                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                }`}
+                                title="Status trafik pemakaian domain"
+                              >
+                                {trafficLevel === 'high' ? 'RAMAI' : trafficLevel === 'active' ? 'AKTIF' : 'IDLE'}
+                              </span>
+
                               <button
                                 type="button"
                                 onClick={() => handleCheckDomainDns(dom)}
@@ -3485,7 +3532,7 @@ if (!empty($otpData['found'])) {
                               ) : (
                                 <button
                                   onClick={() => setDomainToToggleVip({ domain: dom, isVip: true })}
-                                  className="brutal-btn bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 px-2 xs:px-2.5 py-1 text-[10px] xs:text-[11px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-amber-100 dark:hover:bg-zinc-700 cursor-pointer flex-shrink-0"
+                                  className="brutal-btn bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 px-2 xs:px-2.5 py-1 text-[10px] xs:text-[11px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] hover:bg-amber-100 dark:hover:bg-zinc-700 cursor-pointer flex-shrink-0"
                                   title="Klik untuk jadikan VIP"
                                 >
                                   <span>FREE</span>
@@ -3504,31 +3551,82 @@ if (!empty($otpData['found'])) {
 
                           {/* Usage & Request Metrics Strip */}
                           <div className="pt-2 border-t border-dashed border-[var(--border-color)] grid grid-cols-2 gap-1.5 text-[10px] font-mono-custom">
-                            <div className="px-2 py-1 bg-white dark:bg-zinc-950 border border-[var(--border-color)] flex flex-col">
-                              <span className="text-[8px] font-bold text-[var(--text-muted)] uppercase">
-                                REQUEST PAKAI DOMAIN
-                              </span>
-                              <span className="font-black text-[var(--color-blue)]">
-                                {reqTotal.toLocaleString('id-ID')} <span className="text-[9px] font-bold text-[var(--text-muted)]">({req24h} / 24j)</span>
-                              </span>
+                            <div className="px-2 py-1.5 bg-sky-50/90 dark:bg-sky-950/40 border border-sky-400/80 dark:border-sky-700 flex flex-col gap-0.5">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[8px] font-black text-sky-900 dark:text-sky-200 uppercase">
+                                  REQ DOMAIN
+                                </span>
+                                <span className="px-1 py-0.2 bg-[var(--color-blue)] text-white text-[7.5px] font-black border border-black">
+                                  API
+                                </span>
+                              </div>
+                              <div className="font-black text-xs text-[var(--color-blue)] flex items-baseline gap-1 flex-wrap">
+                                <span>{reqTotal.toLocaleString('id-ID')}</span>
+                                <span
+                                  className={`px-1 text-[8px] font-black border ${
+                                    req24h > 0
+                                      ? 'bg-sky-200 dark:bg-sky-900 text-sky-950 dark:text-sky-100 border-sky-400'
+                                      : 'bg-white/70 dark:bg-zinc-900 text-zinc-500 border-zinc-300 dark:border-zinc-700'
+                                  }`}
+                                >
+                                  {req24h} / 24j
+                                </span>
+                              </div>
                             </div>
 
-                            <div className="px-2 py-1 bg-white dark:bg-zinc-950 border border-[var(--border-color)] flex flex-col">
-                              <span className="text-[8px] font-bold text-[var(--text-muted)] uppercase">
-                                EMAIL MASUK / AKTIF
-                              </span>
-                              <span className="font-black text-emerald-700 dark:text-emerald-400">
-                                {emailsTotal.toLocaleString('id-ID')} <span className="text-[9px] font-bold text-[var(--text-muted)]">({activeMsgs} aktif)</span>
-                              </span>
+                            <div className="px-2 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-400/80 dark:border-emerald-700 flex flex-col gap-0.5">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[8px] font-black text-emerald-900 dark:text-emerald-200 uppercase">
+                                  EMAIL MASUK
+                                </span>
+                                <span className="px-1 py-0.2 bg-[var(--color-green)] text-white text-[7.5px] font-black border border-black">
+                                  INBOX
+                                </span>
+                              </div>
+                              <div className="font-black text-xs text-emerald-700 dark:text-emerald-400 flex items-baseline gap-1 flex-wrap">
+                                <span>{emailsTotal.toLocaleString('id-ID')}</span>
+                                <span
+                                  className={`px-1 text-[8px] font-black border ${
+                                    activeMsgs > 0
+                                      ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-950 dark:text-emerald-100 border-emerald-400'
+                                      : 'bg-white/70 dark:bg-zinc-900 text-zinc-500 border-zinc-300 dark:border-zinc-700'
+                                  }`}
+                                >
+                                  {activeMsgs} aktif
+                                </span>
+                              </div>
                             </div>
 
-                            <div className="col-span-2 flex items-center justify-between gap-2 text-[9px] text-[var(--text-muted)] px-0.5">
-                              <span>
-                                24j masuk: <strong className="text-[var(--text-main)]">{emails24h}</strong> • Mailbox: <strong className="text-[var(--text-main)]">{activeBoxes}</strong>
-                              </span>
-                              <span className="truncate">
+                            <div className="col-span-2 flex items-center justify-between gap-1.5 text-[9px] px-0.5 flex-wrap">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span
+                                  className={`px-1.5 py-0.2 font-bold border ${
+                                    emails24h > 0
+                                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400'
+                                      : 'bg-zinc-100 dark:bg-zinc-800 text-[var(--text-muted)] border-[var(--border-color)]'
+                                  }`}
+                                >
+                                  24j: {emails24h} masuk
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.2 font-bold border ${
+                                    activeBoxes > 0
+                                      ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 border-purple-400'
+                                      : 'bg-zinc-100 dark:bg-zinc-800 text-[var(--text-muted)] border-[var(--border-color)]'
+                                  }`}
+                                >
+                                  Mailbox: {activeBoxes}
+                                </span>
+                              </div>
+                              <span
+                                className={`truncate font-bold ${
+                                  lastUsedAt
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-[var(--text-muted)]'
+                                }`}
+                              >
                                 {lastUsedAt
-                                  ? `Aktif: ${new Date(lastUsedAt).toLocaleString('id-ID', {
+                                  ? `• ${new Date(lastUsedAt).toLocaleString('id-ID', {
                                       day: '2-digit',
                                       month: 'short',
                                       hour: '2-digit',
