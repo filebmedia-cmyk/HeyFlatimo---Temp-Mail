@@ -69,6 +69,11 @@ export interface ApiKeyItem {
   lastUsedIp: string | null;
   totalRequests: number;
   isActive: boolean;
+  requests24h?: number;
+  successCount24h?: number;
+  errorCount24h?: number;
+  blockedCount24h?: number;
+  avgLatencyMs?: number;
   createdAt: string;
 }
 
@@ -3876,6 +3881,115 @@ if (!empty($otpData['found'])) {
                                 <span>{isKeyCopied ? 'TERSALIN' : 'SALIN KEY'}</span>
                               </button>
                             </div>
+
+                            {/* API Key Health Bar & Keterangan */}
+                            {(() => {
+                              const req24 = keyItem.requests24h || 0;
+                              const ok24 = keyItem.successCount24h || 0;
+                              const err24 = keyItem.errorCount24h || 0;
+                              const blk24 = keyItem.blockedCount24h || 0;
+                              const latency = keyItem.avgLatencyMs || 0;
+
+                              let percent = 100;
+                              let healthLabel = 'SIAP PAKAI';
+                              let tone: 'good' | 'ready' | 'warn' | 'bad' | 'off' = 'ready';
+                              let healthDesc = '';
+
+                              if (!keyItem.isActive) {
+                                percent = 0;
+                                healthLabel = 'DIJEDA';
+                                tone = 'off';
+                                healthDesc = 'Key dinonaktifkan sementara — semua request bot ditolak (403).';
+                              } else if (req24 === 0) {
+                                percent = 100;
+                                healthLabel = keyItem.totalRequests > 0 ? 'STANDBY' : 'SIAP PAKAI';
+                                tone = 'ready';
+                                healthDesc =
+                                  keyItem.isSingleBot && !keyItem.boundIdentifier
+                                    ? 'Sehat & siap mengunci IP/Bot pertama saat request masuk.'
+                                    : 'Tidak ada error di log 24 jam terakhir — siap menerima trafik.';
+                              } else {
+                                percent = Math.round((ok24 / req24) * 100);
+                                if (percent >= 90) {
+                                  healthLabel = 'PRIMA';
+                                  tone = 'good';
+                                } else if (percent >= 60) {
+                                  healthLabel = 'WASPADA';
+                                  tone = 'warn';
+                                } else {
+                                  healthLabel = 'BERMASALAH';
+                                  tone = 'bad';
+                                }
+                                const errPart =
+                                  err24 > 0
+                                    ? ` • ${err24} gagal${blk24 > 0 && keyItem.isSingleBot ? ' (termasuk blokir IP lock)' : ''}`
+                                    : '';
+                                healthDesc = `24 jam: ${ok24} sukses dari ${req24} request${errPart}.`;
+                              }
+
+                              const filledSegments = Math.round(percent / 10);
+                              const badgeStyles: Record<typeof tone, string> = {
+                                good: 'bg-[var(--color-green)] text-white',
+                                ready: 'bg-[var(--color-blue)] text-white',
+                                warn: 'bg-[var(--color-yellow)] text-black',
+                                bad: 'bg-[var(--color-red)] text-white',
+                                off: 'bg-zinc-300 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200',
+                              };
+                              const segmentColor: Record<typeof tone, string> = {
+                                good: 'bg-[var(--color-green)]',
+                                ready: 'bg-[var(--color-blue)]',
+                                warn: 'bg-[var(--color-orange)]',
+                                bad: 'bg-[var(--color-red)]',
+                                off: 'bg-zinc-400 dark:bg-zinc-600',
+                              };
+
+                              return (
+                                <div className="p-2.5 bg-[#f8fbff] dark:bg-zinc-900 border-[1.5px] border-[var(--border-color)] space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono-custom">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="font-black uppercase text-[var(--text-main)]">
+                                        HEALTH BAR
+                                      </span>
+                                      <span
+                                        className={`px-1.5 py-0.2 text-[8.5px] font-black border border-black uppercase ${badgeStyles[tone]}`}
+                                      >
+                                        {healthLabel}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                                      {latency > 0 && (
+                                        <span className="px-1.5 py-0.2 bg-white dark:bg-zinc-950 border border-[var(--border-color)] text-[9px] font-bold text-[var(--text-muted)]">
+                                          ~{latency}ms
+                                        </span>
+                                      )}
+                                      <span className="font-black text-xs text-[var(--text-main)]">
+                                        {percent}%
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div
+                                    className="grid grid-cols-10 gap-0.5 p-0.5 bg-white dark:bg-zinc-950 border-[2px] border-[var(--border-color)] h-3.5"
+                                    aria-label={`API Key health ${percent}% (${healthLabel})`}
+                                  >
+                                    {Array.from({ length: 10 }).map((_, idx) => (
+                                      <span
+                                        key={idx}
+                                        className={`h-full transition-colors ${
+                                          idx < filledSegments
+                                            ? segmentColor[tone]
+                                            : 'bg-zinc-200 dark:bg-zinc-800 opacity-50'
+                                        }`}
+                                      />
+                                    ))}
+                                  </div>
+
+                                  <p className="text-[9.5px] xs:text-[10px] font-mono-custom text-[var(--text-muted)] leading-snug">
+                                    {healthDesc}
+                                  </p>
+                                </div>
+                              );
+                            })()}
 
                             {/* Binding Info & Action Buttons */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[10px] xs:text-[11px] font-mono-custom text-[var(--text-muted)] border-t border-dashed border-zinc-200 dark:border-zinc-800">

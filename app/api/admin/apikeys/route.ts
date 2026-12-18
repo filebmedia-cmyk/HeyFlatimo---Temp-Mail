@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { connectToDatabase } from '@/lib/mongodb';
 import { ApiKey } from '@/lib/models/ApiKey';
+import { BotLog } from '@/lib/models/BotLog';
+import { maskApiKey } from '@/lib/botLogger';
 import { verifyAdminRequest, getCurrentApiKey } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -35,19 +37,85 @@ export async function GET(req: NextRequest) {
       keys = [defaultKey.toObject()];
     }
 
-    const formattedKeys = keys.map((k: any) => ({
-      id: k._id.toString(),
-      name: k.name || 'Untitled Bot',
-      key: k.key,
-      isSingleBot: Boolean(k.isSingleBot),
-      boundIdentifier: k.boundIdentifier || null,
-      boundAt: k.boundAt ? new Date(k.boundAt).toISOString() : null,
-      lastUsedAt: k.lastUsedAt ? new Date(k.lastUsedAt).toISOString() : null,
-      lastUsedIp: k.lastUsedIp || null,
-      totalRequests: k.totalRequests || 0,
-      isActive: k.isActive !== false,
-      createdAt: k.createdAt ? new Date(k.createdAt).toISOString() : new Date().toISOString(),
-    }));
+    const healthMap = new Map<
+      string,
+      {
+        requests24h: number;
+        successCount24h: number;
+        errorCount24h: number;
+        blockedCount24h: number;
+        avgLatencyMs: number;
+      }
+    >();
+
+    try {
+      const logAgg = await BotLog.aggregate([
+        {
+          $match: {
+            apiKeySnippet: { $exists: true, $ne: '' },
+            action: { $ne: 'email_in' },
+          },
+        },
+        {
+          $group: {
+            _id: '$apiKeySnippet',
+            requests24h: { $sum: 1 },
+            successCount24h: {
+              $sum: { $cond: [{ $in: ['$status', ['success', 'waiting']] }, 1, 0] },
+            },
+            errorCount24h: {
+              $sum: { $cond: [{ $in: ['$status', ['error', 'blocked']] }, 1, 0] },
+            },
+            blockedCount24h: {
+              $sum: { $cond: [{ $eq: ['$status', 'blocked'] }, 1, 0] },
+            },
+            totalLatencyMs: { $sum: { $ifNull: ['$responseTimeMs', 0] } },
+            latencySamples: {
+              $sum: { $cond: [{ $gt: ['$responseTimeMs', 0] }, 1, 0] },
+            },
+          },
+        },
+      ]);
+
+      for (const row of logAgg) {
+        const snippet = String(row._id || '').trim();
+        if (snippet) {
+          const samples = Number(row.latencySamples || 0);
+          healthMap.set(snippet, {
+            requests24h: Number(row.requests24h || 0),
+            successCount24h: Number(row.successCount24h || 0),
+            errorCount24h: Number(row.errorCount24h || 0),
+            blockedCount24h: Number(row.blockedCount24h || 0),
+            avgLatencyMs: samples > 0 ? Math.round(Number(row.totalLatencyMs || 0) / samples) : 0,
+          });
+        }
+      }
+    } catch {
+      // Abaikan jika agregasi log gagal agar daftar API Key tetap tampil
+    }
+
+    const formattedKeys = keys.map((k: any) => {
+      const snippet = maskApiKey(k.key);
+      const health = healthMap.get(snippet);
+      return {
+        id: k._id.toString(),
+        name: k.name || 'Untitled Bot',
+        key: k.key,
+        isSingleBot: Boolean(k.isSingleBot),
+        boundIdentifier: k.boundIdentifier || null,
+        boundAt: k.boundAt ? new Date(k.boundAt).toISOString() : null,
+        lastUsedAt: k.lastUsedAt ? new Date(k.lastUsedAt).toISOString() : null,
+        lastUsedIp: k.lastUsedIp || null,
+        totalRequests: k.totalRequests || 0,
+        isActive: k.isActive !== false,
+        requests24h: health?.requests24h || 0,
+        successCount24h: health?.successCount24h || 0,
+        errorCount24h: health?.errorCount24h || 0,
+        blockedCount24h: health?.blockedCount24h || 0,
+        avgLatencyMs: health?.avgLatencyMs || 0,
+        createdAt: k.createdAt ? new Date(k.createdAt).toISOString() : new Date().toISOString(),
+      };
+    });
 
     return NextResponse.json({
       success: true,
