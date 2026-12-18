@@ -3348,13 +3348,11 @@ if (!empty($otpData['found'])) {
 
                 {/* Ringkasan Statistik Pemakaian Domain */}
                 {domains.length > 0 && (() => {
-                  const sumReq24h = domains.reduce((acc, d) => acc + (d.requests24h || 0), 0);
                   const sumReqAll = domains.reduce((acc, d) => acc + (d.totalRequests || 0), 0);
-                  const sumActiveMsgs = domains.reduce((acc, d) => acc + (d.activeMessages || 0), 0);
-                  const sumMailboxes = domains.reduce((acc, d) => acc + (d.activeMailboxes || 0), 0);
+                  const sumEmailsAll = domains.reduce((acc, d) => acc + (d.totalEmailsReceived || 0), 0);
                   const topDomain = [...domains].sort(
                     (a, b) =>
-                      (b.totalRequests || 0) + (b.activeMessages || 0) - ((a.totalRequests || 0) + (a.activeMessages || 0))
+                      (b.totalRequests || 0) + (b.totalEmailsReceived || 0) - ((a.totalRequests || 0) + (a.totalEmailsReceived || 0))
                   )[0];
 
                   return (
@@ -3382,38 +3380,28 @@ if (!empty($otpData['found'])) {
                         <div className="p-2.5 bg-sky-50/80 dark:bg-sky-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-blue)]">
                           <div className="flex items-center justify-between gap-1 mb-0.5">
                             <span className="text-[9px] font-mono-custom font-bold text-sky-900 dark:text-sky-200 uppercase">
-                              TOTAL REQUEST
+                              TOTAL REQUEST API
                             </span>
                             <span className="px-1 py-0.2 bg-[var(--color-blue)] text-white text-[8px] font-mono-custom font-black border border-black">
                               API
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-sm sm:text-base font-heading font-black text-[var(--color-blue)]">
-                              {sumReqAll.toLocaleString('id-ID')}
-                            </span>
-                            <span className="text-[9px] font-mono-custom font-bold text-sky-800/80 dark:text-sky-300">
-                              24j: {sumReq24h.toLocaleString('id-ID')}
-                            </span>
+                          <div className="text-sm sm:text-base font-heading font-black text-[var(--color-blue)]">
+                            {sumReqAll.toLocaleString('id-ID')}
                           </div>
                         </div>
 
                         <div className="p-2.5 bg-emerald-50/80 dark:bg-emerald-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-green)]">
                           <div className="flex items-center justify-between gap-1 mb-0.5">
                             <span className="text-[9px] font-mono-custom font-bold text-emerald-900 dark:text-emerald-200 uppercase">
-                              PESAN AKTIF
+                              TOTAL EMAIL MASUK
                             </span>
                             <span className="px-1 py-0.2 bg-[var(--color-green)] text-white text-[8px] font-mono-custom font-black border border-black">
                               INBOX
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-sm sm:text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
-                              {sumActiveMsgs.toLocaleString('id-ID')}
-                            </span>
-                            <span className="text-[9px] font-mono-custom font-bold text-emerald-800/80 dark:text-emerald-300">
-                              {sumMailboxes.toLocaleString('id-ID')} mailbox
-                            </span>
+                          <div className="text-sm sm:text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
+                            {sumEmailsAll.toLocaleString('id-ID')}
                           </div>
                         </div>
 
@@ -3427,7 +3415,7 @@ if (!empty($otpData['found'])) {
                             </span>
                           </div>
                           <div className="text-xs sm:text-sm font-mono-custom font-black text-[var(--color-orange)] truncate">
-                            {topDomain && ((topDomain.totalRequests || 0) > 0 || (topDomain.activeMessages || 0) > 0)
+                            {topDomain && ((topDomain.totalRequests || 0) > 0 || (topDomain.totalEmailsReceived || 0) > 0)
                               ? `@${topDomain.domain}`
                               : '-'}
                           </div>
@@ -3452,7 +3440,6 @@ if (!empty($otpData['found'])) {
                       const emails24h = typeof domItem === 'object' ? Number(domItem.emailsIn24h || 0) : 0;
                       const emailsTotal = typeof domItem === 'object' ? Number(domItem.totalEmailsReceived || 0) : 0;
                       const activeMsgs = typeof domItem === 'object' ? Number(domItem.activeMessages || 0) : 0;
-                      const activeBoxes = typeof domItem === 'object' ? Number(domItem.activeMailboxes || 0) : 0;
                       const lastUsedAt = typeof domItem === 'object' ? domItem.lastUsedAt : null;
                       const trafficLevel: 'high' | 'active' | 'idle' =
                         req24h >= 50 || emails24h >= 20
@@ -3480,7 +3467,7 @@ if (!empty($otpData['found'])) {
                                     ? 'bg-[var(--color-green)] motion-pulse-dot'
                                     : 'bg-zinc-400'
                                 }`}
-                                title={trafficLevel === 'high' ? 'Trafik Ramai' : trafficLevel === 'active' ? 'Aktif' : 'Belum ada trafik'}
+                                title={trafficLevel === 'high' ? 'Trafik Ramai' : trafficLevel === 'active' ? 'Digunakan' : 'Belum ada aktivitas'}
                               />
                               <span className="font-mono-custom font-bold text-xs sm:text-sm truncate">
                                 @{dom}
@@ -3528,18 +3515,15 @@ if (!empty($otpData['found'])) {
                             </div>
                           </div>
 
-                          {/* Usage & Request Metrics (Ringkas, Tanpa Pengulangan) */}
+                          {/* Usage & Request Metrics (1 Angka Jelas Per Kolom) */}
                           <div className="pt-2 border-t border-dashed border-[var(--border-color)] space-y-1.5 text-[10px] font-mono-custom">
                             <div className="grid grid-cols-2 gap-1.5">
                               <div className="px-2 py-1.5 bg-sky-50/90 dark:bg-sky-950/40 border border-sky-400/80 dark:border-sky-700">
                                 <div className="text-[8px] font-black text-sky-900 dark:text-sky-200 uppercase">
                                   REQUEST API
                                 </div>
-                                <div className="font-black text-xs text-[var(--color-blue)]">
-                                  {reqTotal.toLocaleString('id-ID')}{' '}
-                                  <span className="text-[9px] font-bold text-sky-800/75 dark:text-sky-300">
-                                    ({req24h} / 24j)
-                                  </span>
+                                <div className="font-black text-sm text-[var(--color-blue)]">
+                                  {reqTotal.toLocaleString('id-ID')}
                                 </div>
                               </div>
 
@@ -3547,31 +3531,23 @@ if (!empty($otpData['found'])) {
                                 <div className="text-[8px] font-black text-emerald-900 dark:text-emerald-200 uppercase">
                                   EMAIL MASUK
                                 </div>
-                                <div className="font-black text-xs text-emerald-700 dark:text-emerald-400">
-                                  {emailsTotal.toLocaleString('id-ID')}{' '}
-                                  <span className="text-[9px] font-bold text-emerald-800/75 dark:text-emerald-300">
-                                    ({activeMsgs} aktif)
-                                  </span>
+                                <div className="font-black text-sm text-emerald-700 dark:text-emerald-400">
+                                  {emailsTotal.toLocaleString('id-ID')}
                                 </div>
                               </div>
                             </div>
 
                             <div className="flex items-center justify-between gap-2 text-[9px] px-0.5">
-                              <span className="flex items-center gap-1.5">
-                                <span
-                                  className={`px-1.5 py-0.2 font-black border border-[var(--border-color)] uppercase ${
-                                    trafficLevel === 'high'
-                                      ? 'bg-[var(--color-orange)] text-white'
-                                      : trafficLevel === 'active'
-                                      ? 'bg-[var(--color-green)] text-white'
-                                      : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
-                                  }`}
-                                >
-                                  {trafficLevel === 'high' ? 'RAMAI' : trafficLevel === 'active' ? 'AKTIF' : 'IDLE'}
-                                </span>
-                                <span className="text-purple-800 dark:text-purple-300 font-bold">
-                                  {activeBoxes} mailbox
-                                </span>
+                              <span
+                                className={`px-1.5 py-0.2 font-black border border-[var(--border-color)] uppercase ${
+                                  trafficLevel === 'high'
+                                    ? 'bg-[var(--color-orange)] text-white'
+                                    : trafficLevel === 'active'
+                                    ? 'bg-[var(--color-green)] text-white'
+                                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                }`}
+                              >
+                                {trafficLevel === 'high' ? 'RAMAI' : trafficLevel === 'active' ? 'DIGUNAKAN' : 'STANDBY'}
                               </span>
                               <span
                                 className={`truncate font-bold ${
