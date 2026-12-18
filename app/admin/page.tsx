@@ -3351,6 +3351,7 @@ if (!empty($otpData['found'])) {
                   const sumReq24h = domains.reduce((acc, d) => acc + (d.requests24h || 0), 0);
                   const sumReqAll = domains.reduce((acc, d) => acc + (d.totalRequests || 0), 0);
                   const sumActiveMsgs = domains.reduce((acc, d) => acc + (d.activeMessages || 0), 0);
+                  const sumMailboxes = domains.reduce((acc, d) => acc + (d.activeMailboxes || 0), 0);
                   const topDomain = [...domains].sort(
                     (a, b) =>
                       (b.totalRequests || 0) + (b.activeMessages || 0) - ((a.totalRequests || 0) + (a.activeMessages || 0))
@@ -3361,7 +3362,7 @@ if (!empty($otpData['found'])) {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[10px] xs:text-[11px] font-mono-custom font-black uppercase text-[var(--text-main)] flex items-center gap-1.5">
                           <Zap className="w-3.5 h-3.5 text-[var(--color-blue)]" />
-                          <span>STATISTIK PEMAKAIAN &amp; REQUEST DOMAIN</span>
+                          <span>STATISTIK PEMAKAIAN DOMAIN</span>
                         </span>
                         <button
                           type="button"
@@ -3377,50 +3378,46 @@ if (!empty($otpData['found'])) {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div className="p-2 bg-sky-50/80 dark:bg-sky-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-blue)]">
+                      <div className="grid grid-cols-1 xs:grid-cols-3 gap-2">
+                        <div className="p-2.5 bg-sky-50/80 dark:bg-sky-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-blue)]">
                           <div className="flex items-center justify-between gap-1 mb-0.5">
                             <span className="text-[9px] font-mono-custom font-bold text-sky-900 dark:text-sky-200 uppercase">
-                              REQ API (24 JAM)
+                              TOTAL REQUEST
                             </span>
                             <span className="px-1 py-0.2 bg-[var(--color-blue)] text-white text-[8px] font-mono-custom font-black border border-black">
                               API
                             </span>
                           </div>
-                          <div className="text-sm sm:text-base font-heading font-black text-[var(--color-blue)]">
-                            {sumReq24h.toLocaleString('id-ID')}
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm sm:text-base font-heading font-black text-[var(--color-blue)]">
+                              {sumReqAll.toLocaleString('id-ID')}
+                            </span>
+                            <span className="text-[9px] font-mono-custom font-bold text-sky-800/80 dark:text-sky-300">
+                              24j: {sumReq24h.toLocaleString('id-ID')}
+                            </span>
                           </div>
                         </div>
 
-                        <div className="p-2 bg-purple-50/80 dark:bg-purple-950/30 border border-[var(--border-color)] border-l-[4px] border-l-purple-500">
-                          <div className="flex items-center justify-between gap-1 mb-0.5">
-                            <span className="text-[9px] font-mono-custom font-bold text-purple-900 dark:text-purple-200 uppercase">
-                              TOTAL REQ ALL-TIME
-                            </span>
-                            <span className="px-1 py-0.2 bg-purple-600 text-white text-[8px] font-mono-custom font-black border border-black">
-                              ALL
-                            </span>
-                          </div>
-                          <div className="text-sm sm:text-base font-heading font-black text-purple-700 dark:text-purple-300">
-                            {sumReqAll.toLocaleString('id-ID')}
-                          </div>
-                        </div>
-
-                        <div className="p-2 bg-emerald-50/80 dark:bg-emerald-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-green)]">
+                        <div className="p-2.5 bg-emerald-50/80 dark:bg-emerald-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-green)]">
                           <div className="flex items-center justify-between gap-1 mb-0.5">
                             <span className="text-[9px] font-mono-custom font-bold text-emerald-900 dark:text-emerald-200 uppercase">
-                              PESAN AKTIF DI DB
+                              PESAN AKTIF
                             </span>
                             <span className="px-1 py-0.2 bg-[var(--color-green)] text-white text-[8px] font-mono-custom font-black border border-black">
-                              MAIL
+                              INBOX
                             </span>
                           </div>
-                          <div className="text-sm sm:text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
-                            {sumActiveMsgs.toLocaleString('id-ID')}
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm sm:text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
+                              {sumActiveMsgs.toLocaleString('id-ID')}
+                            </span>
+                            <span className="text-[9px] font-mono-custom font-bold text-emerald-800/80 dark:text-emerald-300">
+                              {sumMailboxes.toLocaleString('id-ID')} mailbox
+                            </span>
                           </div>
                         </div>
 
-                        <div className="p-2 bg-amber-50/80 dark:bg-amber-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-orange)]">
+                        <div className="p-2.5 bg-amber-50/80 dark:bg-amber-950/30 border border-[var(--border-color)] border-l-[4px] border-l-[var(--color-orange)]">
                           <div className="flex items-center justify-between gap-1 mb-0.5">
                             <span className="text-[9px] font-mono-custom font-bold text-amber-900 dark:text-amber-200 uppercase">
                               DOMAIN TERAKTIF
@@ -3446,7 +3443,7 @@ if (!empty($otpData['found'])) {
                     Belum ada domain kustom yang ditambahkan. Menggunakan domain bawaan sistem.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {domains.map((domItem) => {
                       const dom = typeof domItem === 'string' ? domItem : domItem.domain;
                       const isVip = typeof domItem === 'object' ? Boolean(domItem.isVip) : false;
@@ -3469,46 +3466,28 @@ if (!empty($otpData['found'])) {
                       return (
                         <div
                           key={dom}
-                          className={`p-2.5 sm:p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] sm:border-[2.5px] border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] flex flex-col gap-2 ${
+                          className={`p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] sm:border-[2.5px] border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] flex flex-col gap-2.5 ${
                             isVip ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-950/20' : ''
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0 flex items-center gap-1.5 xs:gap-2 flex-1">
-                              {isVip ? (
-                                <div className="w-5 h-5 bg-[var(--color-yellow)] border border-black flex items-center justify-center flex-shrink-0" title="Domain VIP">
-                                  <Crown className="w-3 h-3 text-black fill-black" />
-                                </div>
-                              ) : (
-                                <span
-                                  className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border border-black ${
-                                    trafficLevel === 'high'
-                                      ? 'bg-[var(--color-orange)] motion-pulse-dot'
-                                      : trafficLevel === 'active'
-                                      ? 'bg-[var(--color-green)] motion-pulse-dot'
-                                      : 'bg-zinc-400'
-                                  }`}
-                                />
-                              )}
-                              <span className="font-mono-custom font-bold text-xs sm:text-sm break-all">
+                            <div className="min-w-0 flex items-center gap-2 flex-1">
+                              <span
+                                className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border border-black ${
+                                  trafficLevel === 'high'
+                                    ? 'bg-[var(--color-orange)] motion-pulse-dot'
+                                    : trafficLevel === 'active'
+                                    ? 'bg-[var(--color-green)] motion-pulse-dot'
+                                    : 'bg-zinc-400'
+                                }`}
+                                title={trafficLevel === 'high' ? 'Trafik Ramai' : trafficLevel === 'active' ? 'Aktif' : 'Belum ada trafik'}
+                              />
+                              <span className="font-mono-custom font-bold text-xs sm:text-sm truncate">
                                 @{dom}
                               </span>
                             </div>
 
-                            <div className="flex items-center gap-1.5 flex-shrink-0 ml-1">
-                              <span
-                                className={`px-1.5 py-0.5 text-[8px] font-mono-custom font-black border border-[var(--border-color)] uppercase ${
-                                  trafficLevel === 'high'
-                                    ? 'bg-[var(--color-orange)] text-white'
-                                    : trafficLevel === 'active'
-                                    ? 'bg-[var(--color-green)] text-white'
-                                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
-                                }`}
-                                title="Status trafik pemakaian domain"
-                              >
-                                {trafficLevel === 'high' ? 'RAMAI' : trafficLevel === 'active' ? 'AKTIF' : 'IDLE'}
-                              </span>
-
+                            <div className="flex items-center gap-1.5 flex-shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleCheckDomainDns(dom)}
@@ -3549,75 +3528,51 @@ if (!empty($otpData['found'])) {
                             </div>
                           </div>
 
-                          {/* Usage & Request Metrics Strip */}
-                          <div className="pt-2 border-t border-dashed border-[var(--border-color)] grid grid-cols-2 gap-1.5 text-[10px] font-mono-custom">
-                            <div className="px-2 py-1.5 bg-sky-50/90 dark:bg-sky-950/40 border border-sky-400/80 dark:border-sky-700 flex flex-col gap-0.5">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[8px] font-black text-sky-900 dark:text-sky-200 uppercase">
-                                  REQ DOMAIN
-                                </span>
-                                <span className="px-1 py-0.2 bg-[var(--color-blue)] text-white text-[7.5px] font-black border border-black">
-                                  API
-                                </span>
+                          {/* Usage & Request Metrics (Ringkas, Tanpa Pengulangan) */}
+                          <div className="pt-2 border-t border-dashed border-[var(--border-color)] space-y-1.5 text-[10px] font-mono-custom">
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <div className="px-2 py-1.5 bg-sky-50/90 dark:bg-sky-950/40 border border-sky-400/80 dark:border-sky-700">
+                                <div className="text-[8px] font-black text-sky-900 dark:text-sky-200 uppercase">
+                                  REQUEST API
+                                </div>
+                                <div className="font-black text-xs text-[var(--color-blue)]">
+                                  {reqTotal.toLocaleString('id-ID')}{' '}
+                                  <span className="text-[9px] font-bold text-sky-800/75 dark:text-sky-300">
+                                    ({req24h} / 24j)
+                                  </span>
+                                </div>
                               </div>
-                              <div className="font-black text-xs text-[var(--color-blue)] flex items-baseline gap-1 flex-wrap">
-                                <span>{reqTotal.toLocaleString('id-ID')}</span>
-                                <span
-                                  className={`px-1 text-[8px] font-black border ${
-                                    req24h > 0
-                                      ? 'bg-sky-200 dark:bg-sky-900 text-sky-950 dark:text-sky-100 border-sky-400'
-                                      : 'bg-white/70 dark:bg-zinc-900 text-zinc-500 border-zinc-300 dark:border-zinc-700'
-                                  }`}
-                                >
-                                  {req24h} / 24j
-                                </span>
-                              </div>
-                            </div>
 
-                            <div className="px-2 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-400/80 dark:border-emerald-700 flex flex-col gap-0.5">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[8px] font-black text-emerald-900 dark:text-emerald-200 uppercase">
+                              <div className="px-2 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-400/80 dark:border-emerald-700">
+                                <div className="text-[8px] font-black text-emerald-900 dark:text-emerald-200 uppercase">
                                   EMAIL MASUK
-                                </span>
-                                <span className="px-1 py-0.2 bg-[var(--color-green)] text-white text-[7.5px] font-black border border-black">
-                                  INBOX
-                                </span>
-                              </div>
-                              <div className="font-black text-xs text-emerald-700 dark:text-emerald-400 flex items-baseline gap-1 flex-wrap">
-                                <span>{emailsTotal.toLocaleString('id-ID')}</span>
-                                <span
-                                  className={`px-1 text-[8px] font-black border ${
-                                    activeMsgs > 0
-                                      ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-950 dark:text-emerald-100 border-emerald-400'
-                                      : 'bg-white/70 dark:bg-zinc-900 text-zinc-500 border-zinc-300 dark:border-zinc-700'
-                                  }`}
-                                >
-                                  {activeMsgs} aktif
-                                </span>
+                                </div>
+                                <div className="font-black text-xs text-emerald-700 dark:text-emerald-400">
+                                  {emailsTotal.toLocaleString('id-ID')}{' '}
+                                  <span className="text-[9px] font-bold text-emerald-800/75 dark:text-emerald-300">
+                                    ({activeMsgs} aktif)
+                                  </span>
+                                </div>
                               </div>
                             </div>
 
-                            <div className="col-span-2 flex items-center justify-between gap-1.5 text-[9px] px-0.5 flex-wrap">
-                              <div className="flex items-center gap-1 flex-wrap">
+                            <div className="flex items-center justify-between gap-2 text-[9px] px-0.5">
+                              <span className="flex items-center gap-1.5">
                                 <span
-                                  className={`px-1.5 py-0.2 font-bold border ${
-                                    emails24h > 0
-                                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-400'
-                                      : 'bg-zinc-100 dark:bg-zinc-800 text-[var(--text-muted)] border-[var(--border-color)]'
+                                  className={`px-1.5 py-0.2 font-black border border-[var(--border-color)] uppercase ${
+                                    trafficLevel === 'high'
+                                      ? 'bg-[var(--color-orange)] text-white'
+                                      : trafficLevel === 'active'
+                                      ? 'bg-[var(--color-green)] text-white'
+                                      : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
                                   }`}
                                 >
-                                  24j: {emails24h} masuk
+                                  {trafficLevel === 'high' ? 'RAMAI' : trafficLevel === 'active' ? 'AKTIF' : 'IDLE'}
                                 </span>
-                                <span
-                                  className={`px-1.5 py-0.2 font-bold border ${
-                                    activeBoxes > 0
-                                      ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 border-purple-400'
-                                      : 'bg-zinc-100 dark:bg-zinc-800 text-[var(--text-muted)] border-[var(--border-color)]'
-                                  }`}
-                                >
-                                  Mailbox: {activeBoxes}
+                                <span className="text-purple-800 dark:text-purple-300 font-bold">
+                                  {activeBoxes} mailbox
                                 </span>
-                              </div>
+                              </span>
                               <span
                                 className={`truncate font-bold ${
                                   lastUsedAt
@@ -3626,13 +3581,13 @@ if (!empty($otpData['found'])) {
                                 }`}
                               >
                                 {lastUsedAt
-                                  ? `• ${new Date(lastUsedAt).toLocaleString('id-ID', {
+                                  ? new Date(lastUsedAt).toLocaleString('id-ID', {
                                       day: '2-digit',
                                       month: 'short',
                                       hour: '2-digit',
                                       minute: '2-digit',
-                                    })}`
-                                  : 'Belum ada request'}
+                                    })
+                                  : 'Belum ada aktivitas'}
                               </span>
                             </div>
                           </div>
