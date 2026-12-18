@@ -5,6 +5,9 @@ export interface DomainItem {
   domain: string;
   isVip: boolean;
   createdAt?: Date;
+  totalRequests?: number;
+  totalEmailsReceived?: number;
+  lastUsedAt?: Date | null;
 }
 
 /**
@@ -62,6 +65,9 @@ export async function getAllDomainDetails(): Promise<DomainItem[]> {
             domain: cleanName,
             isVip: Boolean((d as any).isVip),
             createdAt: (d as any).createdAt,
+            totalRequests: Number((d as any).totalRequests || 0),
+            totalEmailsReceived: Number((d as any).totalEmailsReceived || 0),
+            lastUsedAt: (d as any).lastUsedAt || null,
           });
         }
       }

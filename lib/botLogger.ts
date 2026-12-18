@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import { BotLog, BotActionType, BotLogStatus } from '@/lib/models/BotLog';
+import { Domain } from '@/lib/models/Domain';
+import { extractDomainFromEmail } from '@/lib/domains';
 import { getClientIp, ApiKeyValidationResult } from '@/lib/auth';
 
 export interface RecordBotLogParams {
@@ -90,6 +92,27 @@ export function recordBotLog(params: RecordBotLogParams): void {
         responseTimeMs: params.responseTimeMs || 0,
         createdAt: new Date(),
       });
+
+      // Sinkronkan statistik pemakaian domain secara kumulatif (non-blocking)
+      if (
+        params.email &&
+        params.email.includes('@') &&
+        params.status !== 'blocked' &&
+        params.status !== 'error' &&
+        (!params.statusCode || params.statusCode < 400)
+      ) {
+        const domainPart = extractDomainFromEmail(params.email);
+        if (domainPart && domainPart.includes('.')) {
+          const incField =
+            params.action === 'email_in'
+              ? { totalEmailsReceived: 1 }
+              : { totalRequests: 1 };
+          await Domain.updateOne(
+            { domain: domainPart },
+            { $inc: incField, $set: { lastUsedAt: new Date() } }
+          ).catch(() => {});
+        }
+      }
     } catch (err) {
       // Silently log to server console to prevent unhandled rejections
       console.error('[BotLog Error]:', err);

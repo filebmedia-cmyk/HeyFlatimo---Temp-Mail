@@ -205,7 +205,37 @@ export default function AdminPage() {
   const [isSavingEditKey, setIsSavingEditKey] = useState(false);
 
   // Domain Management State
-  const [domains, setDomains] = useState<{ domain: string; isVip: boolean; createdAt?: string }[]>([]);
+  type AdminDomainItem = {
+    domain: string;
+    isVip: boolean;
+    createdAt?: string;
+    requests24h?: number;
+    emailsIn24h?: number;
+    activeMessages?: number;
+    activeMailboxes?: number;
+    totalRequests?: number;
+    totalEmailsReceived?: number;
+    lastUsedAt?: string | null;
+  };
+  const [domains, setDomains] = useState<AdminDomainItem[]>([]);
+
+  const normalizeAdminDomains = (list: any[]): AdminDomainItem[] =>
+    list.map((d: any) =>
+      typeof d === 'string'
+        ? { domain: d, isVip: false }
+        : {
+            domain: d.domain,
+            isVip: Boolean(d.isVip),
+            createdAt: d.createdAt,
+            requests24h: Number(d.requests24h || 0),
+            emailsIn24h: Number(d.emailsIn24h || 0),
+            activeMessages: Number(d.activeMessages || 0),
+            activeMailboxes: Number(d.activeMailboxes || 0),
+            totalRequests: Number(d.totalRequests || 0),
+            totalEmailsReceived: Number(d.totalEmailsReceived || 0),
+            lastUsedAt: d.lastUsedAt || null,
+          }
+    );
   const [newDomainInput, setNewDomainInput] = useState('');
   const [isNewDomainVip, setIsNewDomainVip] = useState(false);
   const [isAddingDomain, setIsAddingDomain] = useState(false);
@@ -802,11 +832,7 @@ export default function AdminPage() {
       const res = await fetch('/api/admin/domains', { headers: getAdminHeaders(authOverride, tokenOverride) });
       const data = await res.json();
       if (data.success && Array.isArray(data.domains) && data.domains.length > 0) {
-        const normalized = data.domains.map((d: any) => {
-          if (typeof d === 'string') return { domain: d, isVip: false };
-          return { domain: d.domain, isVip: Boolean(d.isVip), createdAt: d.createdAt };
-        });
-        setDomains(normalized);
+        setDomains(normalizeAdminDomains(data.domains));
         return;
       }
     } catch (err) {
@@ -818,14 +844,9 @@ export default function AdminPage() {
       const pubRes = await fetch('/api/domains');
       const pubData = await pubRes.json();
       if (pubData.domainDetails && Array.isArray(pubData.domainDetails) && pubData.domainDetails.length > 0) {
-        const normalized = pubData.domainDetails.map((d: any) => ({
-          domain: typeof d === 'string' ? d : d.domain,
-          isVip: Boolean(d.isVip),
-          createdAt: d.createdAt,
-        }));
-        setDomains(normalized);
+        setDomains(normalizeAdminDomains(pubData.domainDetails));
       } else if (pubData.domains && Array.isArray(pubData.domains) && pubData.domains.length > 0) {
-        setDomains(pubData.domains.map((d: string) => ({ domain: d, isVip: false })));
+        setDomains(normalizeAdminDomains(pubData.domains));
       }
     } catch (pubErr) {
       console.error('Error fetching public fallback domains:', pubErr);
@@ -1488,12 +1509,7 @@ export default function AdminPage() {
         setIsNewDomainVip(false);
         setDomainToAdd(null);
         if (Array.isArray(data.domains)) {
-          const normalized = data.domains.map((d: any) => ({
-            domain: typeof d === 'string' ? d : d.domain,
-            isVip: Boolean(d.isVip),
-            createdAt: d.createdAt,
-          }));
-          setDomains(normalized);
+          setDomains(normalizeAdminDomains(data.domains));
         } else {
           fetchDomains();
         }
@@ -1527,12 +1543,7 @@ export default function AdminPage() {
       if (res.ok && data.success) {
         playSound('success');
         if (Array.isArray(data.domains)) {
-          const normalized = data.domains.map((d: any) => ({
-            domain: typeof d === 'string' ? d : d.domain,
-            isVip: Boolean(d.isVip),
-            createdAt: d.createdAt,
-          }));
-          setDomains(normalized);
+          setDomains(normalizeAdminDomains(data.domains));
         } else {
           fetchDomains();
         }
@@ -1570,12 +1581,7 @@ export default function AdminPage() {
       if (res.ok && data.success) {
         playSound('delete');
         if (Array.isArray(data.domains)) {
-          const normalized = data.domains.map((d: any) => ({
-            domain: typeof d === 'string' ? d : d.domain,
-            isVip: Boolean(d.isVip),
-            createdAt: d.createdAt,
-          }));
-          setDomains(normalized);
+          setDomains(normalizeAdminDomains(data.domains));
         } else {
           fetchDomains();
         }
@@ -3340,6 +3346,80 @@ if (!empty($otpData['found'])) {
                   </div>
                 </form>
 
+                {/* Ringkasan Statistik Pemakaian Domain */}
+                {domains.length > 0 && (() => {
+                  const sumReq24h = domains.reduce((acc, d) => acc + (d.requests24h || 0), 0);
+                  const sumReqAll = domains.reduce((acc, d) => acc + (d.totalRequests || 0), 0);
+                  const sumActiveMsgs = domains.reduce((acc, d) => acc + (d.activeMessages || 0), 0);
+                  const topDomain = [...domains].sort(
+                    (a, b) =>
+                      (b.totalRequests || 0) + (b.activeMessages || 0) - ((a.totalRequests || 0) + (a.activeMessages || 0))
+                  )[0];
+
+                  return (
+                    <div className="mb-4 sm:mb-5 p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] xs:text-[11px] font-mono-custom font-black uppercase text-[var(--text-main)] flex items-center gap-1.5">
+                          <Zap className="w-3.5 h-3.5 text-[var(--color-blue)]" />
+                          <span>STATISTIK PEMAKAIAN &amp; REQUEST DOMAIN</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playSound('click');
+                            fetchDomains();
+                            showToast('Statistik pemakaian domain disegarkan!', 'info');
+                          }}
+                          className="brutal-btn bg-white dark:bg-zinc-800 text-[var(--text-main)] px-2 py-0.5 text-[10px] font-mono-custom font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                        >
+                          <RefreshCw className="w-2.5 h-2.5" />
+                          <span>REFRESH STATS</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
+                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
+                            REQ API (24 JAM)
+                          </div>
+                          <div className="text-sm sm:text-base font-heading font-black text-[var(--color-blue)]">
+                            {sumReq24h.toLocaleString('id-ID')}
+                          </div>
+                        </div>
+
+                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
+                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
+                            TOTAL REQ ALL-TIME
+                          </div>
+                          <div className="text-sm sm:text-base font-heading font-black text-[var(--text-main)]">
+                            {sumReqAll.toLocaleString('id-ID')}
+                          </div>
+                        </div>
+
+                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
+                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
+                            PESAN AKTIF DI DB
+                          </div>
+                          <div className="text-sm sm:text-base font-heading font-black text-emerald-600 dark:text-emerald-400">
+                            {sumActiveMsgs.toLocaleString('id-ID')}
+                          </div>
+                        </div>
+
+                        <div className="p-2 bg-white dark:bg-zinc-950 border border-[var(--border-color)]">
+                          <div className="text-[9px] font-mono-custom font-bold text-[var(--text-muted)] uppercase">
+                            DOMAIN TERAKTIF
+                          </div>
+                          <div className="text-xs sm:text-sm font-mono-custom font-black text-[var(--color-orange)] truncate">
+                            {topDomain && ((topDomain.totalRequests || 0) > 0 || (topDomain.activeMessages || 0) > 0)
+                              ? `@${topDomain.domain}`
+                              : '-'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Active Domains List */}
                 {domains.length === 0 ? (
                   <div className="p-4 border-2 border-dashed border-[var(--border-color)] text-center text-xs font-mono-custom text-[var(--text-muted)] bg-[var(--bg-color)]">
@@ -3350,6 +3430,13 @@ if (!empty($otpData['found'])) {
                     {domains.map((domItem) => {
                       const dom = typeof domItem === 'string' ? domItem : domItem.domain;
                       const isVip = typeof domItem === 'object' ? Boolean(domItem.isVip) : false;
+                      const req24h = typeof domItem === 'object' ? Number(domItem.requests24h || 0) : 0;
+                      const reqTotal = typeof domItem === 'object' ? Number(domItem.totalRequests || 0) : 0;
+                      const emails24h = typeof domItem === 'object' ? Number(domItem.emailsIn24h || 0) : 0;
+                      const emailsTotal = typeof domItem === 'object' ? Number(domItem.totalEmailsReceived || 0) : 0;
+                      const activeMsgs = typeof domItem === 'object' ? Number(domItem.activeMessages || 0) : 0;
+                      const activeBoxes = typeof domItem === 'object' ? Number(domItem.activeMailboxes || 0) : 0;
+                      const lastUsedAt = typeof domItem === 'object' ? domItem.lastUsedAt : null;
                       const dnsKey = dom.trim().toLowerCase();
                       const dnsResult = dnsCheckResults[dnsKey];
                       const isCheckingDns = Boolean(checkingDnsDomains[dnsKey]);
@@ -3412,6 +3499,43 @@ if (!empty($otpData['found'])) {
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                            </div>
+                          </div>
+
+                          {/* Usage & Request Metrics Strip */}
+                          <div className="pt-2 border-t border-dashed border-[var(--border-color)] grid grid-cols-2 gap-1.5 text-[10px] font-mono-custom">
+                            <div className="px-2 py-1 bg-white dark:bg-zinc-950 border border-[var(--border-color)] flex flex-col">
+                              <span className="text-[8px] font-bold text-[var(--text-muted)] uppercase">
+                                REQUEST PAKAI DOMAIN
+                              </span>
+                              <span className="font-black text-[var(--color-blue)]">
+                                {reqTotal.toLocaleString('id-ID')} <span className="text-[9px] font-bold text-[var(--text-muted)]">({req24h} / 24j)</span>
+                              </span>
+                            </div>
+
+                            <div className="px-2 py-1 bg-white dark:bg-zinc-950 border border-[var(--border-color)] flex flex-col">
+                              <span className="text-[8px] font-bold text-[var(--text-muted)] uppercase">
+                                EMAIL MASUK / AKTIF
+                              </span>
+                              <span className="font-black text-emerald-700 dark:text-emerald-400">
+                                {emailsTotal.toLocaleString('id-ID')} <span className="text-[9px] font-bold text-[var(--text-muted)]">({activeMsgs} aktif)</span>
+                              </span>
+                            </div>
+
+                            <div className="col-span-2 flex items-center justify-between gap-2 text-[9px] text-[var(--text-muted)] px-0.5">
+                              <span>
+                                24j masuk: <strong className="text-[var(--text-main)]">{emails24h}</strong> • Mailbox: <strong className="text-[var(--text-main)]">{activeBoxes}</strong>
+                              </span>
+                              <span className="truncate">
+                                {lastUsedAt
+                                  ? `Aktif: ${new Date(lastUsedAt).toLocaleString('id-ID', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}`
+                                  : 'Belum ada request'}
+                              </span>
                             </div>
                           </div>
 

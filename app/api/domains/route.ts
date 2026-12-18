@@ -9,7 +9,10 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       domains: details.map((d) => d.domain),
-      domainDetails: details,
+      domainDetails: details.map((d) => ({
+        domain: d.domain,
+        isVip: Boolean(d.isVip),
+      })),
     });
   } catch (err: any) {
     return NextResponse.json({
