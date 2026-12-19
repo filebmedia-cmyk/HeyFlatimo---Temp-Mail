@@ -7,8 +7,6 @@ import {
   LayoutPanelLeft,
   Home,
   KeyRound,
-  Bell,
-  BellOff,
   Sliders,
 } from 'lucide-react';
 import { playSound } from '@/lib/sound';
@@ -17,8 +15,6 @@ interface NavbarProps {
   appName?: string;
   isDark?: boolean;
   onToggleTheme?: () => void;
-  isSoundEnabled?: boolean;
-  onToggleSound?: () => void;
   onOpenQuickSettings?: () => void;
   activeView: 'home' | 'split';
   onToggleView: (view: 'home' | 'split') => void;
@@ -27,8 +23,6 @@ interface NavbarProps {
 
 export default function Navbar({
   appName = 'HeyFlatimo',
-  isSoundEnabled = true,
-  onToggleSound,
   onOpenQuickSettings,
   activeView,
   onToggleView,
@@ -92,28 +86,6 @@ export default function Navbar({
 
             <span className="font-mono-custom font-black tracking-wide">INBOX READY</span>
           </div>
-
-          {/* Quick Sound Toggle */}
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={onToggleSound}
-              className={`brutal-btn w-7 h-7 sm:w-auto sm:h-auto p-0 sm:px-2.5 sm:py-2 text-[9px] xs:text-[10px] sm:text-xs flex items-center justify-center gap-1 cursor-pointer font-black shadow-[1.5px_1.5px_0px_var(--shadow-color)] sm:shadow-[3px_3px_0px_var(--shadow-color)] flex-shrink-0 ${
-                isSoundEnabled
-                  ? 'bg-[var(--color-purple)] text-white hover:bg-purple-700'
-                  : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300'
-              }`}
-              title={isSoundEnabled ? 'Suara Notifikasi Aktif (Klik untuk Mute)' : 'Suara Mute (Klik untuk Aktifkan)'}
-              aria-label="Toggle Suara"
-            >
-              {isSoundEnabled ? (
-                <Bell className="w-3.5 h-3.5 text-[var(--color-yellow)] flex-shrink-0" />
-              ) : (
-                <BellOff className="w-3.5 h-3.5 flex-shrink-0" />
-              )}
-              <span className="hidden md:inline font-mono-custom">{isSoundEnabled ? 'SUARA' : 'MUTE'}</span>
-            </button>
-          )}
 
           {/* Quick Settings Modal Trigger */}
           {onOpenQuickSettings && (

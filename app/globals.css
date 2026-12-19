@@ -56,9 +56,9 @@ html.welcome-pending {
   --bg-color: #07080c;        /* Pitch Black Deep OLED Canvas */
   --text-main: #f8fafc;       /* Crisp High-Contrast Pure White */
   --text-muted: #94a3b8;      /* Clean Slate Grey, highly readable */
-  --card-bg: #0f121a;         /* Deep Obsidian Slate Surface */
-  --input-bg: #161b26;        /* Subtle Elevated Surface for Inputs & Boxes */
-  --border-color: #2b3548;    /* Sophisticated Dark Obsidian Border */
+  --card-bg: #111623;         /* Deep Obsidian Slate Surface */
+  --input-bg: #171e2f;        /* Subtle Elevated Surface for Inputs & Boxes */
+  --border-color: #3d4f70;    /* Crisp Obsidian Border for clear card definition */
   --shadow-color: #000000;    /* Deep 3D Grounded Obsidian Shadow */
 
   /* 100% ULTRA-HIGH SATURATION CYBER NEON LASER PALETTE */
@@ -270,15 +270,15 @@ pre {
    ============================================================ */
 
 .dark .brutal-card {
-  box-shadow: 4px 4px 0px #000000;
+  box-shadow: 4px 4px 0px #000000, inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 @media (min-width: 640px) {
   .dark .brutal-card {
-    box-shadow: 6px 6px 0px #000000;
+    box-shadow: 6px 6px 0px #000000, inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
   .dark .brutal-card:hover {
-    box-shadow: 7px 7px 0px #000000;
+    box-shadow: 7px 7px 0px #000000, inset 0 1px 0 rgba(255, 255, 255, 0.09);
   }
 }
 

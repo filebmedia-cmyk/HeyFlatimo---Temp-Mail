@@ -15,6 +15,7 @@ import {
   Zap,
   ExternalLink,
   ArrowLeft,
+  ArrowUp,
   ArrowUpRight,
   Sparkles,
   Server,
@@ -150,6 +151,7 @@ export default function AdminPage() {
   const [autoScrollLogs, setAutoScrollLogs] = useState(true);
   const [logViewMode, setLogViewMode] = useState<'compact' | 'wrap'>('compact');
   const [copiedLogId, setCopiedLogId] = useState<string | null>(null);
+  const [showScrollTopBtn, setShowScrollTopBtn] = useState(false);
   const terminalLogContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Multi API Key & Single-Bot Lock State
@@ -422,8 +424,15 @@ export default function AdminPage() {
       // Sinkronkan daftar domain publik segera saat halaman dibuka
       fetchDomains();
 
+      const handleWindowScroll = () => {
+        setShowScrollTopBtn(window.scrollY > 360);
+      };
+      window.addEventListener('scroll', handleWindowScroll, { passive: true });
+      handleWindowScroll();
+
       return () => {
         unsubscribeTheme();
+        window.removeEventListener('scroll', handleWindowScroll);
       };
     }
   }, []);
@@ -2312,7 +2321,7 @@ if (!empty($otpData['found'])) {
 
           {/* MAIN CONTENT AREA */}
           <div className="flex-1 min-w-0 lg:pl-64 xl:pl-72 w-full">
-            <main className="p-3 xs:p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full overflow-x-hidden">
+            <main className="p-3 xs:p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full overflow-x-clip">
             {/* TOP CONTEXT BAR (Breadcrumb + Lihat Web Tanpa Logout) */}
             <div className="brutal-card bg-[var(--card-bg)] px-3.5 py-2.5 sm:px-5 sm:py-3 mb-4 sm:mb-5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
@@ -2635,9 +2644,9 @@ if (!empty($otpData['found'])) {
                 </div>
 
                 {/* HEYFLATIMO - TERMINAL (Mac Style 3 Color Dots + Glow & Animated Icons) */}
-                <div className="brutal-card bg-[#0b0f19] border-[3px] border-[var(--border-color)] dark:border-emerald-500/40 overflow-hidden shadow-[6px_6px_0px_var(--shadow-color)] dark:shadow-[0_0_35px_rgba(16,185,129,0.18)] transition-all duration-500">
-                  {/* TERMINAL HEADER (Mac Style 3 Color Dots + Title) */}
-                  <div className="bg-[#151c2e] border-b-[2.5px] border-[var(--border-color)] px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 select-none">
+                <div className="brutal-card bg-[#0b0f19] border-[3px] border-[var(--border-color)] dark:border-emerald-500/40 overflow-x-clip shadow-[6px_6px_0px_var(--shadow-color)] dark:shadow-[0_0_35px_rgba(16,185,129,0.18)] transition-all duration-500">
+                  {/* TERMINAL HEADER (Sticky on scroll + Mac Style 3 Color Dots + Title) */}
+                  <div className="sticky top-[52px] lg:top-0 z-20 bg-[#151c2e] border-b-[2.5px] border-[var(--border-color)] px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 select-none">
                     {/* Left: 3 Color Icons + Title */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -5786,6 +5795,22 @@ if (!empty($otpData['found'])) {
             )}
             </main>
           </div>
+
+          {showScrollTopBtn && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="brutal-btn !fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 bg-[var(--color-yellow)] text-black hover:bg-yellow-400 px-3 py-2 text-[10px] xs:text-xs font-mono-custom font-black flex items-center gap-1.5 shadow-[3px_3px_0px_var(--shadow-color)]"
+              title="Kembali ke paling atas"
+              aria-label="Kembali ke paling atas"
+            >
+              <ArrowUp className="w-3.5 h-3.5 flex-shrink-0" />
+              <span>KE ATAS</span>
+            </button>
+          )}
         </div>
       )}
 

@@ -1046,8 +1046,6 @@ export default function MainMailView({
         appName={appName}
         isDark={isDark}
         onToggleTheme={toggleTheme}
-        isSoundEnabled={isSoundEnabled}
-        onToggleSound={handleToggleSound}
         onOpenQuickSettings={() => setIsQuickSettingsOpen(true)}
         activeView={activeView}
         onToggleView={(v) => {
