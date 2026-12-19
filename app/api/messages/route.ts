@@ -15,8 +15,8 @@ function escapeRegex(str: string): string {
 export async function GET(req: NextRequest) {
   const startTime = Date.now();
 
-  // Public Rate Limit (120 req/minute per IP)
-  const rateLimit = checkRateLimit(req, { maxRequests: 120, windowMs: 60 * 1000, keyPrefix: 'messages_get' });
+  // Public Rate Limit (360 req/minute per IP to support ~0.8s realtime auto-sync across tabs)
+  const rateLimit = checkRateLimit(req, { maxRequests: 360, windowMs: 60 * 1000, keyPrefix: 'messages_get' });
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: 'Too Many Requests: Permintaan terlalu cepat. Silakan tunggu beberapa detik.' },

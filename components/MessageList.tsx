@@ -218,7 +218,7 @@ export default function MessageList({
               MENUNGGU PESAN MASUK
             </h3>
             <p className="font-mono-custom text-[11px] xs:text-xs text-[var(--text-muted)] max-w-xs sm:max-w-sm leading-relaxed px-2">
-              Kirim email ke alamat di atas. Pesan atau kode OTP akan otomatis muncul di sini dalam 3 detik.
+              Kirim email ke alamat di atas. Pesan atau kode OTP akan otomatis muncul di sini dalam 1 detik.
             </p>
           </div>
         ) : filteredMessages.length === 0 ? (

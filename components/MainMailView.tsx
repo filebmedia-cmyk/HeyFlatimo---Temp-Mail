@@ -19,7 +19,8 @@ import { isDarkModeActive, applyTheme, initThemeListener } from '@/lib/theme';
 import { copyToClipboard } from '@/lib/clipboard';
 import { extractOtp } from '@/lib/otpParser';
 
-const AUTO_SYNC_INTERVAL = 3; // 3 Detik Realtime
+const AUTO_SYNC_INTERVAL = 1; // Tampilan indikator tetap 1 detik
+const AUTO_SYNC_MS = 800; // Interval sinkronisasi real-time (0.8 detik)
 
 interface MainMailViewProps {
   initialSlug?: string;
@@ -788,19 +789,14 @@ export default function MainMailView({
     }
   }, [currentEmail, fetchMessages]);
 
-  // 4. Timer Interval Auto-Sync (Realtime 3 Detik di latar belakang)
+  // 4. Timer Interval Auto-Sync (Realtime ~0.8 Detik di latar belakang, tampilan 1s)
   useEffect(() => {
     if (!currentEmail) return;
 
     const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          fetchMessages(currentEmail, true);
-          return AUTO_SYNC_INTERVAL;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      setCountdown(AUTO_SYNC_INTERVAL);
+      fetchMessages(currentEmail, true);
+    }, AUTO_SYNC_MS);
 
     return () => clearInterval(timer);
   }, [currentEmail, fetchMessages]);
