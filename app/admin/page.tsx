@@ -2855,83 +2855,88 @@ if (!empty($otpData['found'])) {
                     </div>
                   </div>
 
-                  {/* FILTER & SEARCH TOOLBAR */}
-                  <div className="p-2.5 sm:p-3 bg-[#111728] border-b-[2px] border-zinc-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                    {/* Category Filter Tabs */}
-                    <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none flex-shrink-0">
-                      {[
-                        { id: 'all' as const, label: 'SEMUA' },
-                        { id: 'generate' as const, label: 'GENERATE' },
-                        { id: 'otp' as const, label: 'OTP' },
-                        { id: 'links' as const, label: 'LINK' },
-                        { id: 'inbox' as const, label: 'INBOX' },
-                        { id: 'error' as const, label: 'BLOCKED / ERROR' },
-                      ].map((tab) => {
-                        const isActive = logsFilter === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => {
-                              playSound('click');
-                              setLogsFilter(tab.id);
-                              fetchBotLogs(undefined, undefined, tab.id, logsSearch);
-                            }}
-                            className={`flex-shrink-0 px-2.5 py-1 text-[10px] font-mono-custom font-black uppercase whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
-                              isActive
-                                ? 'bg-[var(--color-yellow)] text-black border-yellow-400 dark:shadow-[0_0_12px_rgba(234,179,8,0.5)]'
-                                : 'bg-[#151c2e] text-zinc-300 border-zinc-700 hover:border-zinc-500 hover:text-white dark:hover:shadow-[0_0_10px_rgba(255,255,255,0.2)]'
-                            }`}
-                          >
-                            {tab.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Instant Search Bar */}
-                    <div className="relative flex-1 max-w-full sm:max-w-xs group">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none group-focus-within:text-[var(--color-yellow)] group-focus-within:scale-110 transition-all duration-200" />
-                      <input
-                        type="text"
-                        value={logsSearch}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setLogsSearch(val);
-                          fetchBotLogs(undefined, undefined, logsFilter, val);
-                        }}
-                        placeholder="Cari email, OTP, link, key, IP..."
-                        className="w-full bg-[#0b0f19] border border-zinc-700 text-white placeholder-zinc-500 text-xs font-mono-custom pl-8 pr-7 py-1.5 focus:outline-none focus:border-[var(--color-yellow)] focus:shadow-[0_0_15px_rgba(234,179,8,0.35)] transition-all duration-200"
-                      />
-                      {logsSearch && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLogsSearch('');
-                            fetchBotLogs(undefined, undefined, logsFilter, '');
-                          }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white hover:scale-125 transition-transform"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* TERMINAL LOG VIEWPORT (2 Modes: Compact 1-Baris Klasik vs Lengkap Wrap) */}
+                  {/* VERTICAL SCROLLABLE TERMINAL AREA (Sticky Filter Bar + Log Lines) */}
                   <div
                     ref={terminalLogContainerRef}
-                    style={
-                      logViewMode === 'compact'
-                        ? { touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }
-                        : { WebkitOverflowScrolling: 'touch' }
-                    }
-                    className={`p-2.5 sm:p-3 bg-[#070a12] text-zinc-200 font-mono text-[11px] sm:text-xs h-[480px] max-h-[65vh] overflow-y-auto select-text scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent ${
-                      logViewMode === 'wrap'
-                        ? 'overflow-x-hidden space-y-2'
-                        : 'overflow-x-auto space-y-1'
-                    }`}
+                    style={{ WebkitOverflowScrolling: 'touch' }}
+                    className="bg-[#070a12] h-[500px] max-h-[68vh] overflow-y-auto overflow-x-clip scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent relative"
                   >
+                    {/* STICKY FILTER & SEARCH TOOLBAR (Selalu menempel saat scroll log ke bawah!) */}
+                    <div className="sticky top-0 z-20 p-2.5 sm:p-3 bg-[#111728]/95 backdrop-blur-sm border-b-[2px] border-zinc-700 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shadow-[0_4px_12px_rgba(0,0,0,0.45)]">
+                      {/* Category Filter Tabs */}
+                      <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none flex-shrink-0">
+                        {[
+                          { id: 'all' as const, label: 'SEMUA' },
+                          { id: 'generate' as const, label: 'GENERATE' },
+                          { id: 'otp' as const, label: 'OTP' },
+                          { id: 'links' as const, label: 'LINK' },
+                          { id: 'inbox' as const, label: 'INBOX' },
+                          { id: 'error' as const, label: 'BLOCKED / ERROR' },
+                        ].map((tab) => {
+                          const isActive = logsFilter === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => {
+                                playSound('click');
+                                setLogsFilter(tab.id);
+                                fetchBotLogs(undefined, undefined, tab.id, logsSearch);
+                              }}
+                              className={`flex-shrink-0 px-2.5 py-1 text-[10px] font-mono-custom font-black uppercase whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+                                isActive
+                                  ? 'bg-[var(--color-yellow)] text-black border-yellow-400 dark:shadow-[0_0_12px_rgba(234,179,8,0.5)]'
+                                  : 'bg-[#151c2e] text-zinc-300 border-zinc-700 hover:border-zinc-500 hover:text-white dark:hover:shadow-[0_0_10px_rgba(255,255,255,0.2)]'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Instant Search Bar */}
+                      <div className="relative flex-1 max-w-full sm:max-w-xs group">
+                        <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none group-focus-within:text-[var(--color-yellow)] group-focus-within:scale-110 transition-all duration-200" />
+                        <input
+                          type="text"
+                          value={logsSearch}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setLogsSearch(val);
+                            fetchBotLogs(undefined, undefined, logsFilter, val);
+                          }}
+                          placeholder="Cari email, OTP, link, key, IP..."
+                          className="w-full bg-[#0b0f19] border border-zinc-700 text-white placeholder-zinc-500 text-xs font-mono-custom pl-8 pr-7 py-1.5 focus:outline-none focus:border-[var(--color-yellow)] focus:shadow-[0_0_15px_rgba(234,179,8,0.35)] transition-all duration-200"
+                        />
+                        {logsSearch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLogsSearch('');
+                              fetchBotLogs(undefined, undefined, logsFilter, '');
+                            }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white hover:scale-125 transition-transform"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* TERMINAL LOG VIEWPORT (Horizontal-safe wrapper untuk 2 Mode: 1 Baris vs Lengkap) */}
+                    <div
+                      style={
+                        logViewMode === 'compact'
+                          ? { touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }
+                          : { WebkitOverflowScrolling: 'touch' }
+                      }
+                      className={`p-2.5 sm:p-3 text-zinc-200 font-mono text-[11px] sm:text-xs select-text ${
+                        logViewMode === 'wrap'
+                          ? 'overflow-x-hidden space-y-2'
+                          : 'overflow-x-auto space-y-1'
+                      }`}
+                    >
                     {/* Terminal Shell Header Banner */}
                     <div className="pb-2 mb-2 border-b border-zinc-800/80 text-[10px] text-zinc-500 space-y-0.5">
                       <div>
@@ -3234,10 +3239,11 @@ if (!empty($otpData['found'])) {
                         );
                       })
                     )}
+                    </div>
                   </div>
 
                     {/* Terminal Footer Bar */}
-                    <div className="bg-[#151c2e] border-t-[2px] border-zinc-800 px-3 py-1.5 flex items-center justify-between text-[10px] font-mono-custom text-zinc-400">
+                    <div className="bg-[#151c2e] border-t-[2px] border-zinc-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono-custom text-zinc-400">
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
                         <span>
@@ -3245,8 +3251,20 @@ if (!empty($otpData['found'])) {
                           {logsFilter !== 'all' || logsSearch ? ` (dari total ${botLogs.length})` : ' (Max 300)'}
                         </span>
                       </div>
-                      <div>
-                        <span>Tekan baris untuk melihat & salin data payload</span>
+                      <div className="flex items-center gap-2">
+                        <span className="hidden sm:inline">Tekan baris untuk salin payload</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playSound('click');
+                            terminalLogContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="px-2 py-0.5 bg-[var(--color-yellow)] text-black font-black border border-black hover:bg-yellow-300 cursor-pointer flex items-center gap-1"
+                          title="Gulir ke baris log paling atas"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                          <span>ATAS LOG</span>
+                        </button>
                       </div>
                     </div>
                 </div>
