@@ -56,11 +56,23 @@ export async function GET(
       return NextResponse.json({ error: 'Message not found' }, { status: 404 });
     }
 
+    let foundOtp: string | null = null;
+    let foundLink: string | null = null;
+    try {
+      const { extractOtp, extractLinks } = await import('@/lib/otpParser');
+      const otpRes = extractOtp(message.bodyText || '', message.bodyHtml || '', message.subject || '');
+      if (otpRes.found) foundOtp = otpRes.otp;
+      const linkRes = extractLinks(message.bodyText || '', message.bodyHtml || '');
+      if (linkRes.found) foundLink = linkRes.primaryLink;
+    } catch {}
+
     recordBotLog({
       action: 'message_detail',
       req,
       auth,
       email: message.recipient,
+      otp: foundOtp,
+      link: foundLink,
       status: 'success',
       statusCode: 200,
       message: `Membaca pesan dari ${message.sender} (Subjek: ${message.subject || 'No Subject'})`,

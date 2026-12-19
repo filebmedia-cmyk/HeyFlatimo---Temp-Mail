@@ -69,12 +69,27 @@ export async function GET(
       attachments: m.attachments || [],
     }));
 
+    let foundOtp: string | null = null;
+    let foundLink: string | null = null;
+    if (formattedMessages.length > 0) {
+      try {
+        const { extractOtp, extractLinks } = await import('@/lib/otpParser');
+        const latest = formattedMessages[0];
+        const otpRes = extractOtp(latest.bodyText || '', latest.bodyHtml || '', latest.subject || '');
+        if (otpRes.found) foundOtp = otpRes.otp;
+        const linkRes = extractLinks(latest.bodyText || '', latest.bodyHtml || '');
+        if (linkRes.found) foundLink = linkRes.primaryLink;
+      } catch {}
+    }
+
     try {
       recordBotLog({
         action: 'inbox',
         req,
         auth,
         email,
+        otp: foundOtp,
+        link: foundLink,
         status: 'success',
         statusCode: 200,
         message: `Membaca pesan untuk ${email} via Tmail Classic API (${formattedMessages.length} pesan)`,

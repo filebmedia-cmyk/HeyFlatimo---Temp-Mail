@@ -44,14 +44,14 @@ export async function GET(req: NextRequest) {
         andConditions.push({
           $or: [
             { action: 'otp' },
-            { otp: { $exists: true, $ne: null, $nin: ['', null] } },
+            { otp: { $type: 'string', $ne: '' } },
           ],
         });
       } else if (actionFilter === 'links' || actionFilter === 'link') {
         andConditions.push({
           $or: [
             { action: 'links' },
-            { link: { $exists: true, $ne: null, $nin: ['', null] } },
+            { link: { $type: 'string', $ne: '' } },
           ],
         });
       } else if (actionFilter === 'generate') {
@@ -111,13 +111,17 @@ export async function GET(req: NextRequest) {
       BotLog.countDocuments(baseFilter),
       BotLog.countDocuments({
         ...baseFilter,
-        action: 'otp',
-        status: 'success',
+        $or: [
+          { otp: { $type: 'string', $ne: '' } },
+          { action: 'otp', status: 'success' },
+        ],
       }),
       BotLog.countDocuments({
         ...baseFilter,
-        action: 'links',
-        status: 'success',
+        $or: [
+          { link: { $type: 'string', $ne: '' } },
+          { action: 'links', status: 'success' },
+        ],
       }),
       BotLog.countDocuments({
         ...baseFilter,

@@ -3191,8 +3191,21 @@ if (!empty($otpData['found'])) {
                               )}
 
                               {log.action === 'message_detail' && (
-                                <div className={`flex items-center gap-1 ${isWrapMode ? 'flex-wrap min-w-0' : ''}`}>
+                                <div className={`flex items-center gap-1.5 ${isWrapMode ? 'flex-wrap min-w-0' : ''}`}>
                                   <span className={`text-indigo-300 ${isWrapMode ? 'break-words' : ''}`}>{log.message}</span>
+                                  {log.otp && (
+                                    <>
+                                      <span className="bg-emerald-400 text-black px-1.5 py-0.2 rounded font-black tracking-widest text-[11px] font-mono shadow-[0_0_12px_rgba(52,211,153,0.85)] animate-pulse flex-shrink-0">
+                                        OTP: {log.otp}
+                                      </span>
+                                      <span className="text-emerald-400 font-bold text-[10px] flex-shrink-0 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)]">[FOUND ✅]</span>
+                                    </>
+                                  )}
+                                  {log.link && (
+                                    <span className={`text-blue-400 font-bold underline font-mono drop-shadow-[0_0_8px_rgba(96,165,250,0.8)] hover:text-blue-300 transition-colors ${isWrapMode ? 'break-all' : ''}`} title={log.link}>
+                                      {log.link}
+                                    </span>
+                                  )}
                                 </div>
                               )}
 
