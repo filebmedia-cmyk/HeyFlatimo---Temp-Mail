@@ -318,12 +318,95 @@ export function unwrapTrackingUrl(rawUrl: string = ''): string {
   return rawUrl;
 }
 
+const IGNORED_DOMAINS = new Set([
+  'schemas.microsoft.com',
+  'www.w3.org',
+  'w3.org',
+  'schema.org',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+  'purl.org',
+  'ns.adobe.com',
+]);
+
+const ASSET_EXTENSION_REGEX =
+  /\.(?:png|jpe?g|gif|svg|webp|ico|bmp|tiff|css|js|mjs|woff2?|ttf|eot|otf|mp4|mp3|avi|mov|webm|json|xml)$/i;
+
+const NOISE_PATH_OR_LABEL_REGEX =
+  /(?:unsubscribe|berhenti[\s-]*langganan|opt[\s-]?out|manage[\s-]*preferences|privacy|privasi|terms|syarat|ketentuan|kebijakan|cookie|faq|help[\s-]*center|bantuan|support|contact[\s-]?us|hubungi[\s-]*kami|status[\s-]*page|blog|career)/i;
+
+const SOCIAL_HOSTS_REGEX =
+  /(?:^|\.)(?:facebook\.com|fb\.com|twitter\.com|x\.com|instagram\.com|linkedin\.com|youtube\.com|youtu\.be|tiktok\.com|pinterest\.com|reddit\.com|play\.google\.com|apps\.apple\.com)$/i;
+
+const TRACKING_PIXEL_PATH_REGEX =
+  /(?:^|\/)(?:open|pixel|track\/open|beacon|spacer|1x1)(?:\/|$|\.)/i;
+
+function isIgnoredAssetOrNoiseUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return true;
+
+    const host = parsed.hostname.toLowerCase();
+    if (!host || !host.includes('.')) return true;
+    if (IGNORED_DOMAINS.has(host)) return true;
+    if (SOCIAL_HOSTS_REGEX.test(host)) return true;
+
+    const pathname = parsed.pathname.toLowerCase();
+    if (ASSET_EXTENSION_REGEX.test(pathname)) return true;
+    if (TRACKING_PIXEL_PATH_REGEX.test(pathname)) return true;
+
+    // Bare root homepage without query/hash token is never a verification link
+    if ((pathname === '/' || pathname === '') && !parsed.search && !parsed.hash) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function getVerificationUrlScore(urlStr: string): number {
+  try {
+    const parsed = new URL(urlStr);
+    const pathAndQuery = `${parsed.pathname}${parsed.search}`.toLowerCase();
+
+    if (NOISE_PATH_OR_LABEL_REGEX.test(pathAndQuery)) {
+      return -200;
+    }
+
+    let score = 0;
+
+    // Path or query explicitly indicates verification / activation / confirmation / magic login / password reset
+    if (
+      /(?:verify|verif|verifikasi|activate|activation|aktifkan|confirm|confirmation|konfirmasi|validate|magic|signup|register|complete[-_]?registration|reset[-_]?password|setujui)/i.test(
+        pathAndQuery
+      )
+    ) {
+      score += 50;
+    } else if (/(?:subscribe|subscription|auth\/callback|oauth|sso)/i.test(pathAndQuery)) {
+      score += 35;
+    }
+
+    // Security / verification query parameters
+    if (/(?:[?&])(?:token|code|sig|signature|ticket|nonce|verification_code|verify_token|confirm_token|activation_code)=[^&\s]{4,}/i.test(parsed.search)) {
+      score += 30;
+    } else if (/(?:[?&])(?:key|hash|auth)=[^&\s]{8,}/i.test(parsed.search)) {
+      score += 20;
+    }
+
+    return score;
+  } catch {
+    return 0;
+  }
+}
+
 export function extractLinks(text: string = '', html: string = ''): ExtractedLinksResult {
   const linkCandidates: ExtractedLinkItem[] = [];
   const seenUrls = new Set<string>();
 
-  // Normalisasi Quoted-Printable (decode =3D, =20, soft breaks, dll)
-  const normalizedHtml = decodeQuotedPrintable(html || '');
+  // Normalisasi Quoted-Printable (decode =3D, =20, soft breaks, dll) & buang blok hidden HTML (<style>, <script>, <head>, comments)
+  const normalizedHtml = stripHiddenHtmlBlocks(decodeQuotedPrintable(html || ''));
   let normalizedText = decodeQuotedPrintable(text || '');
 
   // Sambung URL plain text yang terpotong ke baris baru
@@ -353,42 +436,23 @@ export function extractLinks(text: string = '', html: string = ''): ExtractedLin
 
     const rawHref = hrefMatch[1] || hrefMatch[2] || hrefMatch[3] || '';
     const cleanedHref = cleanRawUrl(rawHref);
-
     if (!cleanedHref.startsWith('http://') && !cleanedHref.startsWith('https://')) continue;
 
-    // Filter link tidak relevan / media / schema
-    const lowerUrl = cleanedHref.toLowerCase();
-    if (
-      lowerUrl.includes('schemas.microsoft.com') ||
-      lowerUrl.includes('w3.org') ||
-      lowerUrl.includes('schema.org') ||
-      lowerUrl.startsWith('mailto:') ||
-      lowerUrl.startsWith('javascript:') ||
-      lowerUrl.endsWith('.png') ||
-      lowerUrl.endsWith('.jpg') ||
-      lowerUrl.endsWith('.jpeg') ||
-      lowerUrl.endsWith('.gif') ||
-      lowerUrl.endsWith('.svg') ||
-      lowerUrl.endsWith('.css')
-    ) {
-      continue;
-    }
+    const finalUrl = unwrapTrackingUrl(cleanedHref);
+    if (isIgnoredAssetOrNoiseUrl(finalUrl)) continue;
 
     // Bersihkan inner text dari tag child (misal <span> atau <b>)
     const labelText = decodeHtmlEntities(innerHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+    const lowerLabel = labelText.toLowerCase();
 
-    // Ambil konteks di sekitar tag ini (150 karakter sebelum dan sesudah)
-    const matchIndex = anchorMatch.index;
-    const surroundingSnippet = normalizedHtml
-      .slice(Math.max(0, matchIndex - 150), matchIndex + anchorMatch[0].length + 150)
-      .replace(/<[^>]*>/g, ' ');
+    if (NOISE_PATH_OR_LABEL_REGEX.test(lowerLabel)) {
+      continue;
+    }
 
     let score = 0;
-    const lowerLabel = labelText.toLowerCase();
-    const lowerSurrounding = surroundingSnippet.toLowerCase();
 
     // ==========================================
-    // SKORING: Teks Tombol / Anchor Label
+    // SKORING: Teks Tombol / Anchor Label Verifikasi
     // ==========================================
     const highIntentLabelKeywords = [
       'verifikasi',
@@ -398,24 +462,19 @@ export function extractLinks(text: string = '', html: string = ''): ExtractedLin
       'aktifkan',
       'konfirmasi',
       'confirm',
-      'langganan',
-      'subscription',
-      'subscribe',
+      'setujui',
       'ini link',
       'this link',
       'link verifikasi',
       'link aktivasi',
       'buka link',
-      'klik di sini',
-      'klik disini',
-      'click here',
-      'get started',
+      'magic link',
       'complete registration',
       'claim access',
-      'masuk akun',
-      'log in',
-      'login',
-      'setujui',
+      'reset password',
+      'ubah kata sandi',
+      'confirm subscription',
+      'konfirmasi langganan',
     ];
 
     for (const kw of highIntentLabelKeywords) {
@@ -425,179 +484,86 @@ export function extractLinks(text: string = '', html: string = ''): ExtractedLin
       }
     }
 
-    // Spesifik frase aksi verifikasi
+    // Frasa aksi spesifik
     if (
       lowerLabel.includes('verifikasi email') ||
       lowerLabel.includes('verifikasi akun') ||
       lowerLabel.includes('verify email') ||
       lowerLabel.includes('verify account') ||
+      lowerLabel.includes('verify your email') ||
       lowerLabel.includes('aktifkan akun') ||
       lowerLabel.includes('activate account') ||
-      lowerLabel.includes('konfirmasi langganan') ||
-      lowerLabel.includes('confirm subscription') ||
-      lowerLabel.includes('ini link') ||
+      lowerLabel.includes('konfirmasi email') ||
+      lowerLabel.includes('confirm email') ||
       lowerLabel.includes('link verifikasi')
     ) {
-      score += 40;
+      score += 35;
     }
 
     // ==========================================
-    // SKORING: URL & Query Token
+    // SKORING: URL Path & Query Token
     // ==========================================
-    const urlIntentKeywords = [
-      'verify',
-      'verification',
-      'activate',
-      'activation',
-      'confirm',
-      'confirmation',
-      'subscribe',
-      'subscription',
-      'token',
-      'auth',
-      'magic',
-      'validate',
-      'action',
-      'signup',
-      'register',
-      'access',
-    ];
-
-    for (const kw of urlIntentKeywords) {
-      if (lowerUrl.includes(kw)) {
-        score += 35;
-        break;
-      }
+    score += getVerificationUrlScore(finalUrl);
+    if (cleanedHref !== finalUrl) {
+      // Cek juga jika URL sebelum unwrap punya path verifikasi
+      score = Math.max(score, score + Math.max(0, getVerificationUrlScore(cleanedHref)));
     }
 
-    // Ada parameter token / kode keamanan di URL (misal ?token=... / ?code=... / ?key=...)
-    if (/(?:token|code|key|auth|sig|signature|hash|id|uuid|ticket)=/i.test(cleanedHref)) {
-      score += 25;
+    // Bonus minor hanya jika sudah ada indikasi label atau URL verifikasi
+    if (score > 0 && /(?:btn|button|cta|action-link|verify-btn)/i.test(tagAttrs)) {
+      score += 15;
     }
-
-    // ==========================================
-    // SKORING: Konteks Kalimat Sekitar Tombol
-    // ==========================================
-    if (
-      lowerSurrounding.includes('verifikasi') ||
-      lowerSurrounding.includes('aktifkan') ||
-      lowerSurrounding.includes('konfirmasi') ||
-      lowerSurrounding.includes('langganan') ||
-      lowerSurrounding.includes('verify') ||
-      lowerSurrounding.includes('activate') ||
-      lowerSurrounding.includes('confirm') ||
-      lowerSurrounding.includes('subscription')
-    ) {
-      score += 20;
-    }
-
-    // Tombol CTA (Class seperti btn, button, cta)
-    if (/(?:btn|button|cta|action-link|verify-btn)/i.test(tagAttrs)) {
-      score += 20;
-    }
-
-    // ==========================================
-    // PENALTI: Link Unsubscribe / Social / Privacy
-    // ==========================================
-    const isUnsubscribe =
-      lowerLabel.includes('unsubscribe') ||
-      lowerLabel.includes('berhenti langganan') ||
-      lowerUrl.includes('unsubscribe') ||
-      lowerUrl.includes('optout') ||
-      lowerUrl.includes('opt-out');
-
-    const isPrivacyOrTerms =
-      lowerLabel.includes('privacy') ||
-      lowerLabel.includes('terms') ||
-      lowerLabel.includes('syarat') ||
-      lowerLabel.includes('ketentuan') ||
-      lowerLabel.includes('kebijakan') ||
-      lowerUrl.includes('privacy') ||
-      lowerUrl.includes('terms');
-
-    const isSocialMedia = /(?:facebook\.com|twitter\.com|x\.com|instagram\.com|linkedin\.com|youtube\.com|tiktok\.com)/i.test(
-      lowerUrl
-    );
-
-    if (isUnsubscribe) score -= 200;
-    if (isPrivacyOrTerms) score -= 150;
-    if (isSocialMedia) score -= 150;
-
-    const finalUrl = unwrapTrackingUrl(cleanedHref);
 
     if (!seenUrls.has(finalUrl)) {
       seenUrls.add(finalUrl);
       linkCandidates.push({
         url: finalUrl,
-        label: labelText || 'Buka Tautan',
+        label: labelText || 'Buka Link Verifikasi',
         score,
-        isVerification: score >= 40,
+        isVerification: score >= 50,
       });
     }
   }
 
-  // 2. Ekstrak URL polos dari plain text & HTML
-  const combinedContent = `${normalizedHtml}\n${normalizedText}`;
+  // 2. Ekstrak URL polos HANYA dari teks terlihat (bukan atribut HTML mentah seperti <img src="..."> atau <link href="...">)
+  const visibleHtmlText = normalizedHtml
+    .replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  const visibleCombinedText = `${normalizedText}\n${visibleHtmlText}`;
   const plainUrlRegex = /(https?:\/\/[^\s<>"'\r\n]+)/gi;
   let textMatch;
-  while ((textMatch = plainUrlRegex.exec(combinedContent)) !== null) {
+  while ((textMatch = plainUrlRegex.exec(visibleCombinedText)) !== null) {
     const rawUrl = textMatch[1];
     const cleanedUrl = cleanRawUrl(rawUrl);
     const finalUrl = unwrapTrackingUrl(cleanedUrl);
-    const lowerUrl = finalUrl.toLowerCase();
 
     if (!finalUrl.startsWith('http://') && !finalUrl.startsWith('https://')) continue;
     if (seenUrls.has(finalUrl)) continue;
+    if (isIgnoredAssetOrNoiseUrl(finalUrl)) continue;
 
-    if (
-      lowerUrl.includes('schemas.microsoft.com') ||
-      lowerUrl.includes('w3.org') ||
-      lowerUrl.includes('schema.org') ||
-      lowerUrl.endsWith('.png') ||
-      lowerUrl.endsWith('.jpg')
-    ) {
-      continue;
-    }
-
-    let score = 20;
-    if (
-      /(?:verify|verifikasi|activate|aktifkan|confirm|konfirmasi|token|auth|magic|subscribe|langganan|signup)/i.test(
-        lowerUrl
-      )
-    ) {
-      score += 50;
-    }
-    if (/(?:token|code|key|auth|sig|signature)=/i.test(finalUrl)) {
-      score += 30;
-    }
-
-    if (lowerUrl.includes('unsubscribe') || lowerUrl.includes('optout')) score -= 200;
-    if (lowerUrl.includes('privacy') || lowerUrl.includes('terms')) score -= 150;
+    // Untuk URL polos di teks, harus benar-benar mengandung indikator verifikasi/token pada path/query
+    const score = getVerificationUrlScore(finalUrl);
+    if (score < 50) continue;
 
     seenUrls.add(finalUrl);
     linkCandidates.push({
       url: finalUrl,
       label: 'Buka Link Verifikasi',
       score,
-      isVerification: score >= 40,
+      isVerification: true,
     });
   }
 
-  // Urutkan berdasarkan skor tertinggi
+  // Urutkan berdasarkan skor tertinggi & HANYA terima link verifikasi valid (tidak membuat fallback link acak)
   linkCandidates.sort((a, b) => b.score - a.score);
 
-  const validVerificationLinks = linkCandidates.filter((l) => l.isVerification && l.score > 0);
-  const primaryItem =
-    validVerificationLinks.length > 0
-      ? validVerificationLinks[0]
-      : linkCandidates[0]?.score > 0
-      ? linkCandidates[0]
-      : null;
+  const validVerificationLinks = linkCandidates.filter((l) => l.isVerification && l.score >= 50);
+  const primaryItem = validVerificationLinks.length > 0 ? validVerificationLinks[0] : null;
 
   return {
     found: primaryItem !== null,
     primaryLink: primaryItem ? primaryItem.url : null,
     primaryLabel: primaryItem ? primaryItem.label : null,
-    allLinks: linkCandidates.map((l) => l.url),
+    allLinks: validVerificationLinks.map((l) => l.url),
   };
 }
