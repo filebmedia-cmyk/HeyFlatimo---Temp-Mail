@@ -14,6 +14,8 @@ import {
   saveWelcomeScreenSettings,
   getCharactersSettings,
   saveCharactersSettings,
+  getTurnstileSettings,
+  saveTurnstileSettings,
 } from '@/lib/settings';
 import { getAdminCredentials, saveAdminCredentials, verifyAdminRequest } from '@/lib/auth';
 import {
@@ -50,6 +52,7 @@ export async function GET(req: NextRequest) {
     const heroHeader = await getHeroHeaderSettings();
     const welcomeScreen = await getWelcomeScreenSettings();
     const characters = await getCharactersSettings();
+    const turnstile = await getTurnstileSettings();
     const creds = await getAdminCredentials();
 
     return NextResponse.json({
@@ -61,6 +64,11 @@ export async function GET(req: NextRequest) {
       heroHeader,
       welcomeScreen,
       characters,
+      turnstile: {
+        enabled: turnstile.enabled,
+        siteKey: turnstile.siteKey,
+        hasSecretKey: Boolean(turnstile.secretKey),
+      },
       credentials: {
         username: creds.username,
       },
@@ -245,6 +253,7 @@ export async function POST(req: NextRequest) {
     let updatedHeroHeader = null;
     let updatedWelcomeScreen = null;
     let updatedCharacters = null;
+    let updatedTurnstile = null;
 
     if (body.heroHeader) {
       updatedHeroHeader = await saveHeroHeaderSettings(body.heroHeader);
@@ -256,6 +265,31 @@ export async function POST(req: NextRequest) {
 
     if (body.characters) {
       updatedCharacters = await saveCharactersSettings(body.characters);
+    }
+
+    if (body.turnstile) {
+      const nextEnabled = Boolean(body.turnstile.enabled);
+      const nextSiteKey = typeof body.turnstile.siteKey === 'string' ? body.turnstile.siteKey.trim() : undefined;
+      const nextSecretKey = typeof body.turnstile.secretKey === 'string' ? body.turnstile.secretKey.trim() : undefined;
+      const currentTs = await getTurnstileSettings();
+      const resolvedSite = nextSiteKey !== undefined ? nextSiteKey : currentTs.siteKey;
+      const resolvedSecret = nextSecretKey || currentTs.secretKey;
+
+      if (nextEnabled && (!resolvedSite || !resolvedSecret)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Site Key dan Secret Key Cloudflare Turnstile wajib diisi sebelum diaktifkan.',
+          },
+          { status: 400 }
+        );
+      }
+
+      updatedTurnstile = await saveTurnstileSettings({
+        enabled: nextEnabled,
+        siteKey: nextSiteKey,
+        secretKey: nextSecretKey,
+      });
     }
 
     if (body.retention) {
@@ -277,6 +311,7 @@ export async function POST(req: NextRequest) {
     const heroHeader = updatedHeroHeader || (await getHeroHeaderSettings());
     const welcomeScreen = updatedWelcomeScreen || (await getWelcomeScreenSettings());
     const characters = updatedCharacters || (await getCharactersSettings());
+    const turnstile = updatedTurnstile || (await getTurnstileSettings());
     const credentials = updatedCredentials || (await getAdminCredentials());
 
     return NextResponse.json({
@@ -289,6 +324,11 @@ export async function POST(req: NextRequest) {
       heroHeader,
       welcomeScreen,
       characters,
+      turnstile: {
+        enabled: turnstile.enabled,
+        siteKey: turnstile.siteKey,
+        hasSecretKey: Boolean(turnstile.secretKey),
+      },
       credentials: {
         username: credentials.username,
       },

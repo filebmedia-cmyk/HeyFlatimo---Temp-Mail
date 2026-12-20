@@ -124,6 +124,14 @@ export default function AdminPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Cloudflare Turnstile CAPTCHA State (Admin Login Gate)
+  const [turnstileRequired, setTurnstileRequired] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [isLoadingTurnstileConfig, setIsLoadingTurnstileConfig] = useState(true);
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
   const [apiKey, setApiKey] = useState('hfl_key_8899aabbccddeeff00112233');
   const [showApiKey, setShowApiKey] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
@@ -289,6 +297,13 @@ export default function AdminPage() {
   const [adminPassInput, setAdminPassInput] = useState('');
   const [isSavingCreds, setIsSavingCreds] = useState(false);
 
+  // Cloudflare Turnstile Admin Settings State
+  const [turnstileEnabledInput, setTurnstileEnabledInput] = useState(false);
+  const [turnstileSiteKeyInput, setTurnstileSiteKeyInput] = useState('');
+  const [turnstileSecretKeyInput, setTurnstileSecretKeyInput] = useState('');
+  const [turnstileHasSecret, setTurnstileHasSecret] = useState(false);
+  const [isSavingTurnstile, setIsSavingTurnstile] = useState(false);
+
   // Access Gate State
   const [accessEnabled, setAccessEnabled] = useState(false);
   const [accessKeyInput, setAccessKeyInput] = useState('');
@@ -421,8 +436,9 @@ export default function AdminPage() {
       setIsLoggedIn(false);
       setAdminAuth('');
       setAdminToken('');
-      // Sinkronkan daftar domain publik segera saat halaman dibuka
+      // Sinkronkan daftar domain publik & status Cloudflare Turnstile segera saat halaman dibuka
       fetchDomains();
+      fetchTurnstileLoginConfig();
 
       const handleWindowScroll = () => {
         setShowScrollTopBtn(window.scrollY > 360);
@@ -465,8 +481,109 @@ export default function AdminPage() {
     return headers;
   };
 
+  const fetchTurnstileLoginConfig = async () => {
+    setIsLoadingTurnstileConfig(true);
+    try {
+      const res = await fetch('/api/admin/login', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success) {
+        setTurnstileRequired(Boolean(data.turnstileEnabled && data.siteKey));
+        setTurnstileSiteKey(data.siteKey || '');
+      }
+    } catch {
+      setTurnstileRequired(false);
+      setTurnstileSiteKey('');
+    } finally {
+      setIsLoadingTurnstileConfig(false);
+    }
+  };
+
+  const resetTurnstileWidget = () => {
+    setTurnstileToken('');
+    if (typeof window === 'undefined') return;
+    const ts = (window as any).turnstile;
+    if (ts && turnstileWidgetIdRef.current) {
+      try {
+        ts.reset(turnstileWidgetIdRef.current);
+      } catch {}
+    }
+  };
+
+  // Render Cloudflare Turnstile Widget on Admin Login Screen
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isLoggedIn || !turnstileRequired || !turnstileSiteKey) {
+      const ts = (window as any).turnstile;
+      if (ts && turnstileWidgetIdRef.current) {
+        try {
+          ts.remove(turnstileWidgetIdRef.current);
+        } catch {}
+        turnstileWidgetIdRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+
+    const renderWidget = () => {
+      if (cancelled) return;
+      const ts = (window as any).turnstile;
+      if (!ts || !turnstileContainerRef.current) return;
+      try {
+        if (turnstileWidgetIdRef.current) {
+          ts.remove(turnstileWidgetIdRef.current);
+          turnstileWidgetIdRef.current = null;
+        }
+        turnstileContainerRef.current.innerHTML = '';
+        setTurnstileToken('');
+        turnstileWidgetIdRef.current = ts.render(turnstileContainerRef.current, {
+          sitekey: turnstileSiteKey,
+          theme: isDark ? 'dark' : 'light',
+          callback: (token: string) => {
+            if (!cancelled) setTurnstileToken(token);
+          },
+          'expired-callback': () => {
+            if (!cancelled) setTurnstileToken('');
+          },
+          'error-callback': () => {
+            if (!cancelled) setTurnstileToken('');
+          },
+        });
+      } catch (err) {
+        console.error('Turnstile render error:', err);
+      }
+    };
+
+    if ((window as any).turnstile) {
+      renderWidget();
+    } else {
+      const existingScript = document.getElementById('cf-turnstile-script') as HTMLScriptElement | null;
+      if (existingScript) {
+        existingScript.addEventListener('load', renderWidget, { once: true });
+      } else {
+        const script = document.createElement('script');
+        script.id = 'cf-turnstile-script';
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.addEventListener('load', renderWidget, { once: true });
+        document.head.appendChild(script);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn, turnstileRequired, turnstileSiteKey, isDark]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (turnstileRequired && !turnstileToken) {
+      playSound('error');
+      showToast('Silakan selesaikan verifikasi CAPTCHA Cloudflare terlebih dahulu.', 'error');
+      return;
+    }
+
     setLoading(true);
     try {
       const basicAuth = btoa(`${username}:${password}`);
@@ -476,7 +593,7 @@ export default function AdminPage() {
           'Content-Type': 'application/json',
           'Authorization': `Basic ${basicAuth}`,
         },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, turnstileToken }),
       });
 
       const data = await res.json();
@@ -491,6 +608,7 @@ export default function AdminPage() {
         if (activeApiKey) {
           setApiKey(activeApiKey);
         }
+        setTurnstileToken('');
         setIsLoggedIn(true);
         showToast('Login Admin Berhasil!', 'success');
         fetchApiKeys(basicAuth, sessionTok, activeApiKey);
@@ -501,10 +619,12 @@ export default function AdminPage() {
         fetchBotLogs(basicAuth, sessionTok);
       } else {
         playSound('error');
+        resetTurnstileWidget();
         showToast(data.error || 'Username atau password salah!', 'error');
       }
     } catch (err) {
       playSound('error');
+      resetTurnstileWidget();
       showToast('Gagal terhubung ke server', 'error');
     } finally {
       setLoading(false);
@@ -524,6 +644,8 @@ export default function AdminPage() {
     setUsername('');
     setPassword('');
     setIsMobileMenuOpen(false);
+    resetTurnstileWidget();
+    fetchTurnstileLoginConfig();
     showToast('Berhasil logout dari panel admin.', 'info');
   };
 
@@ -965,6 +1087,14 @@ export default function AdminPage() {
         if (data.characters) {
           setCharactersEnabled(nextCharacters.enabled);
         }
+        if (data.turnstile) {
+          setTurnstileEnabledInput(Boolean(data.turnstile.enabled));
+          if (data.turnstile.siteKey !== undefined) {
+            setTurnstileSiteKeyInput(data.turnstile.siteKey || '');
+          }
+          setTurnstileHasSecret(Boolean(data.turnstile.hasSecretKey));
+          setTurnstileSecretKeyInput('');
+        }
         setSavedSettingsSnapshot({
           access: {
             enabled: nextAccess.enabled,
@@ -1031,6 +1161,61 @@ export default function AdminPage() {
       showToast('Koneksi gagal saat menyimpan kredensial', 'error');
     } finally {
       setIsSavingCreds(false);
+    }
+  };
+
+  const handleSaveTurnstile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanSite = turnstileSiteKeyInput.trim();
+    const cleanSecret = turnstileSecretKeyInput.trim();
+
+    if (turnstileEnabledInput && (!cleanSite || (!cleanSecret && !turnstileHasSecret))) {
+      playSound('error');
+      showToast('Site Key dan Secret Key Cloudflare wajib diisi untuk mengaktifkan CAPTCHA.', 'error');
+      return;
+    }
+
+    setIsSavingTurnstile(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({
+          section: 'turnstile',
+          data: {
+            enabled: turnstileEnabledInput,
+            siteKey: cleanSite,
+            secretKey: cleanSecret || undefined,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        if (data.turnstile) {
+          setTurnstileEnabledInput(Boolean(data.turnstile.enabled));
+          setTurnstileSiteKeyInput(data.turnstile.siteKey || '');
+          setTurnstileHasSecret(Boolean(data.turnstile.hasSecretKey));
+          const active = Boolean(data.turnstile.enabled && data.turnstile.siteKey && data.turnstile.hasSecretKey);
+          setTurnstileRequired(active);
+          setTurnstileSiteKey(active ? data.turnstile.siteKey : '');
+        }
+        setTurnstileSecretKeyInput('');
+        showToast(
+          turnstileEnabledInput
+            ? 'Cloudflare Turnstile CAPTCHA berhasil diaktifkan!'
+            : 'Cloudflare Turnstile CAPTCHA dinonaktifkan.',
+          'success'
+        );
+      } else {
+        playSound('error');
+        showToast(data.error || 'Gagal menyimpan pengaturan Cloudflare Turnstile', 'error');
+      }
+    } catch {
+      playSound('error');
+      showToast('Koneksi gagal saat menyimpan Cloudflare Turnstile', 'error');
+    } finally {
+      setIsSavingTurnstile(false);
     }
   };
 
@@ -1977,14 +2162,35 @@ if (!empty($otpData['found'])) {
                   </div>
                 </div>
 
+                {turnstileRequired && (
+                  <div className="p-2.5 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] border-[var(--border-color)] flex flex-col items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)]">
+                    <div className="w-full flex items-center justify-between text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)]">
+                      <span className="flex items-center gap-1 text-[var(--color-blue)]">
+                        <Shield className="w-3 h-3" />
+                        <span>VERIFIKASI CLOUDFLARE</span>
+                      </span>
+                      <span className={turnstileToken ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                        {turnstileToken ? 'TERVERIFIKASI' : 'WAJIB CENTANG'}
+                      </span>
+                    </div>
+                    <div ref={turnstileContainerRef} className="min-h-[65px] flex items-center justify-center max-w-full overflow-x-auto" />
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 w-full py-3 sm:py-3.5 text-xs sm:text-sm font-black flex items-center justify-center gap-2 mt-2 cursor-pointer shadow-[3px_3px_0px_var(--shadow-color)]"
+                  disabled={loading || (turnstileRequired && !turnstileToken)}
+                  className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 w-full py-3 sm:py-3.5 text-xs sm:text-sm font-black flex items-center justify-center gap-2 mt-2 cursor-pointer shadow-[3px_3px_0px_var(--shadow-color)] disabled:opacity-60"
                 >
                   <Key className="w-4 h-4" />
                   <span>{loading ? 'MEMVERIFIKASI...' : 'MASUK KE ADMIN'}</span>
                 </button>
+
+                {!isLoadingTurnstileConfig && !turnstileRequired && (
+                  <p className="text-[10px] font-mono-custom text-center text-[var(--text-muted)] pt-0.5">
+                    Cloudflare Turnstile CAPTCHA: Nonaktif (dapat diaktifkan di menu Kredensial)
+                  </p>
+                )}
               </form>
 
               <div className="mt-5 text-center">
@@ -4910,6 +5116,102 @@ if (!empty($otpData['found'])) {
                     </button>
                   </div>
                 </form>
+
+                {/* CLOUDFLARE TURNSTILE CAPTCHA SETTINGS */}
+                <div className="mt-6 pt-6 border-t-2 border-dashed border-[var(--border-color)] space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[var(--color-orange)] border-2 border-[var(--border-color)] flex items-center justify-center text-white shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
+                        <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div>
+                        <h4 className="font-heading font-black text-sm xs:text-base sm:text-lg uppercase tracking-tight text-[var(--text-main)]">
+                          CLOUDFLARE TURNSTILE (CAPTCHA LOGIN ADMIN)
+                        </h4>
+                        <p className="text-[11px] xs:text-xs font-mono-custom text-[var(--text-muted)]">
+                          Lindungi form login Admin dari bot &amp; brute-force memakai widget resmi Cloudflare Turnstile.
+                        </p>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 cursor-pointer select-none self-start sm:self-auto">
+                      <input
+                        type="checkbox"
+                        checked={turnstileEnabledInput}
+                        onChange={(e) => {
+                          playSound('click');
+                          setTurnstileEnabledInput(e.target.checked);
+                        }}
+                        className="w-4 h-4 accent-[var(--color-orange)]"
+                      />
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-mono-custom font-black border border-[var(--border-color)] uppercase ${
+                          turnstileEnabledInput
+                            ? 'bg-[var(--color-green)] text-white'
+                            : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {turnstileEnabledInput ? 'TURNSTILE ON' : 'TURNSTILE OFF'}
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="p-3 bg-sky-50/70 dark:bg-sky-950/30 border-[2px] border-sky-400/80 text-[10px] xs:text-[11px] font-mono-custom text-[var(--text-main)] space-y-1">
+                    <div className="font-black uppercase text-[var(--color-blue)]">
+                      Cara Mengambil Key Gratis di Cloudflare:
+                    </div>
+                    <p className="text-[var(--text-muted)] leading-relaxed">
+                      1. Masuk ke <strong>Cloudflare Dashboard &rarr; Turnstile &rarr; Add Widget</strong>.<br />
+                      2. Masukkan hostname domain website Anda (mode <em>Managed</em> / <em>Non-interactive</em>).<br />
+                      3. Salin <strong>Site Key</strong> &amp; <strong>Secret Key</strong> di bawah, centang <strong>TURNSTILE ON</strong>, lalu klik Simpan. (Opsional: bisa juga lewat <code>NEXT_PUBLIC_TURNSTILE_SITE_KEY</code> &amp; <code>TURNSTILE_SECRET_KEY</code> di file env).
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleSaveTurnstile} className="space-y-3.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+                      <div>
+                        <label className="block text-[11px] xs:text-xs font-black uppercase font-mono-custom mb-1 text-[var(--text-main)]">
+                          Cloudflare Site Key:
+                        </label>
+                        <input
+                          type="text"
+                          value={turnstileSiteKeyInput}
+                          onChange={(e) => setTurnstileSiteKeyInput(e.target.value)}
+                          placeholder="0x4AAAAAAA..."
+                          className="brutal-input w-full px-3 py-2 text-xs sm:text-sm font-mono-custom font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] xs:text-xs font-black uppercase font-mono-custom mb-1 text-[var(--text-main)]">
+                          Cloudflare Secret Key {turnstileHasSecret ? '(Sudah Tersimpan)' : ''}:
+                        </label>
+                        <input
+                          type="password"
+                          value={turnstileSecretKeyInput}
+                          onChange={(e) => setTurnstileSecretKeyInput(e.target.value)}
+                          placeholder={
+                            turnstileHasSecret
+                              ? 'Kosongkan jika tidak ingin mengubah Secret Key'
+                              : '0x4AAAAAAA...'
+                          }
+                          className="brutal-input w-full px-3 py-2 text-xs sm:text-sm font-mono-custom font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="submit"
+                        disabled={isSavingTurnstile}
+                        className="brutal-btn bg-[var(--color-orange)] text-white hover:bg-orange-600 px-4 xs:px-6 py-2 sm:py-2.5 text-xs font-black flex items-center gap-2 cursor-pointer shadow-[2.5px_2.5px_0px_var(--shadow-color)]"
+                      >
+                        <Save className="w-4 h-4" />
+                        <span>{isSavingTurnstile ? 'MENYIMPAN...' : 'SIMPAN PENGATURAN TURNSTILE'}</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
             )}
 

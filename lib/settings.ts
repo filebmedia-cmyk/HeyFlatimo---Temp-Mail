@@ -329,3 +329,62 @@ export async function saveCharactersSettings(
 
   return updated;
 }
+
+export interface TurnstileSettings {
+  enabled: boolean;
+  siteKey: string;
+  secretKey: string;
+}
+
+export async function getTurnstileSettings(): Promise<TurnstileSettings> {
+  const envSiteKey = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim();
+  const envSecretKey = (process.env.TURNSTILE_SECRET_KEY || '').trim();
+
+  try {
+    await connectToDatabase();
+    const setting = await Setting.findOne({ key: 'turnstile' }).lean();
+    if (setting && setting.value) {
+      const parsed = JSON.parse(setting.value);
+      return {
+        enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : Boolean(envSiteKey && envSecretKey),
+        siteKey: (typeof parsed.siteKey === 'string' && parsed.siteKey.trim()) || envSiteKey,
+        secretKey: (typeof parsed.secretKey === 'string' && parsed.secretKey.trim()) || envSecretKey,
+      };
+    }
+  } catch (err) {
+    console.error('Error fetching turnstile settings:', err);
+  }
+
+  return {
+    enabled: Boolean(envSiteKey && envSecretKey),
+    siteKey: envSiteKey,
+    secretKey: envSecretKey,
+  };
+}
+
+export async function saveTurnstileSettings(
+  settings: Partial<TurnstileSettings>
+): Promise<TurnstileSettings> {
+  await connectToDatabase();
+  const current = await getTurnstileSettings();
+  const nextSiteKey =
+    settings.siteKey !== undefined ? settings.siteKey.trim() : current.siteKey;
+  const nextSecretKey =
+    settings.secretKey !== undefined && settings.secretKey.trim()
+      ? settings.secretKey.trim()
+      : current.secretKey;
+
+  const updated: TurnstileSettings = {
+    enabled: settings.enabled !== undefined ? Boolean(settings.enabled) : current.enabled,
+    siteKey: nextSiteKey,
+    secretKey: nextSecretKey,
+  };
+
+  await Setting.findOneAndUpdate(
+    { key: 'turnstile' },
+    { value: JSON.stringify(updated), updatedAt: new Date() },
+    { upsert: true, new: true }
+  );
+
+  return updated;
+}

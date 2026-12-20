@@ -3,14 +3,34 @@ import {
   validateAdminCredentials,
   getCurrentApiKey,
   createAdminSessionToken,
+  getClientIp,
 } from '@/lib/auth';
 import {
   checkLoginBruteForce,
   recordLoginFailure,
   resetLoginFailures,
 } from '@/lib/rateLimiter';
+import { getTurnstileSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    const ts = await getTurnstileSettings();
+    const isActive = Boolean(ts.enabled && ts.siteKey && ts.secretKey);
+    return NextResponse.json({
+      success: true,
+      turnstileEnabled: isActive,
+      siteKey: isActive ? ts.siteKey : '',
+    });
+  } catch {
+    return NextResponse.json({
+      success: true,
+      turnstileEnabled: false,
+      siteKey: '',
+    });
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,6 +51,58 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const username = body.username?.trim();
     const password = body.password?.trim();
+    const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+
+    // 1.5 Cloudflare Turnstile CAPTCHA Verification (if enabled & configured)
+    const ts = await getTurnstileSettings();
+    if (ts.enabled && ts.siteKey && ts.secretKey) {
+      if (!turnstileToken) {
+        return NextResponse.json(
+          {
+            error: 'Silakan selesaikan verifikasi CAPTCHA Cloudflare terlebih dahulu.',
+            captchaRequired: true,
+          },
+          { status: 400 }
+        );
+      }
+
+      try {
+        const formData = new URLSearchParams();
+        formData.append('secret', ts.secretKey);
+        formData.append('response', turnstileToken);
+        const clientIp = getClientIp(req);
+        if (clientIp && clientIp !== 'unknown') {
+          formData.append('remoteip', clientIp);
+        }
+
+        const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formData.toString(),
+          cache: 'no-store',
+        });
+
+        const verifyData = await verifyRes.json();
+        if (!verifyData?.success) {
+          return NextResponse.json(
+            {
+              error: 'Verifikasi CAPTCHA Cloudflare gagal atau kedaluwarsa. Silakan centang ulang.',
+              captchaFailed: true,
+            },
+            { status: 403 }
+          );
+        }
+      } catch (verifyErr) {
+        console.error('Turnstile verification error:', verifyErr);
+        return NextResponse.json(
+          {
+            error: 'Gagal menghubungi server verifikasi Cloudflare Turnstile. Coba lagi.',
+            captchaFailed: true,
+          },
+          { status: 502 }
+        );
+      }
+    }
 
     if (!username || !password) {
       return NextResponse.json(
