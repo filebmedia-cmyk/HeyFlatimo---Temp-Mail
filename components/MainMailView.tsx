@@ -1124,19 +1124,12 @@ export default function MainMailView({
           />
 
           {/* Footer Branding */}
-          <footer className="text-center py-5 sm:py-8 mt-2 sm:mt-4">
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 border-t-[2px] border-dashed border-[var(--border-color)] pt-3.5 sm:pt-4">
-              <p className="text-[10px] xs:text-[11px] font-mono-custom font-bold text-[var(--text-muted)] uppercase tracking-wider">
+          <footer className="pt-4 sm:pt-6 pb-4 sm:pb-6 flex justify-center">
+            <div className="brutal-card bg-[var(--card-bg)] px-4 xs:px-5 sm:px-6 py-2.5 sm:py-3 inline-flex items-center justify-center gap-2 border-[2.5px] sm:border-[3px] border-[var(--border-color)] shadow-[3px_3px_0px_var(--shadow-color)] sm:shadow-[4px_4px_0px_var(--shadow-color)] max-w-full">
+              <span className="w-2 h-2 rounded-full bg-[var(--color-blue)] flex-shrink-0" />
+              <p className="text-[10px] xs:text-[11px] font-mono-custom font-black text-[var(--text-main)] uppercase tracking-wider text-center">
                 &copy; 2026 {appName} &bull; Personal Mail System
               </p>
-              <span className="hidden sm:inline text-[var(--text-muted)]">&bull;</span>
-              <a
-                href="/admin"
-                onClick={() => playSound('click')}
-                className="text-[10px] xs:text-[11px] font-mono-custom font-black text-[var(--color-orange)] hover:underline flex items-center gap-1 uppercase"
-              >
-                <span>Menu Admin & API</span>
-              </a>
             </div>
           </footer>
         </main>
