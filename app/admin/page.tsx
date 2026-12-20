@@ -102,6 +102,66 @@ export interface BotLogStats {
   blockedOrError24h: number;
 }
 
+export interface SystemHealthData {
+  checkedAt: string;
+  database: {
+    pingMs: number;
+    usedBytes: number;
+    dataBytes: number;
+    indexBytes: number;
+    storageBytes: number;
+    quotaBytes: number;
+    quotaMb: number;
+    usagePercent: number;
+    totalDocuments: number;
+    messagesCount: number;
+    logsCount: number;
+    messagesBytes: number;
+    logsBytes: number;
+    trafficBytes24h: number;
+  };
+  runtime: {
+    isServerless: boolean;
+    runtimeLabel: string;
+    region: string;
+    nodeVersion: string;
+    platform: string;
+    uptimeSeconds: number;
+    cpuCores: number;
+    loadAvg1m: number;
+    cpuPercent: number;
+    ramUsedBytes: number;
+    ramLimitBytes: number;
+    ramPercent: number;
+    heapUsedBytes: number;
+    heapTotalBytes: number;
+    rssBytes: number;
+  };
+  network: {
+    dbPingMs: number;
+    externalPingMs: number | null;
+    externalStatus: 'online' | 'degraded' | 'offline';
+  };
+}
+
+function formatHealthBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatUptimeShort(totalSeconds?: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds || 0));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}h ${h}j`;
+  if (h > 0) return `${h}j ${m}m`;
+  return `${m}m ${s % 60}d`;
+}
+
 type AdminSection =
   | 'dashboard'
   | 'domains'
@@ -160,6 +220,9 @@ export default function AdminPage() {
   const [logViewMode, setLogViewMode] = useState<'compact' | 'wrap'>('compact');
   const [copiedLogId, setCopiedLogId] = useState<string | null>(null);
   const [showScrollTopBtn, setShowScrollTopBtn] = useState(false);
+  const [systemHealth, setSystemHealth] = useState<SystemHealthData | null>(null);
+  const [isLoadingSystemHealth, setIsLoadingSystemHealth] = useState(false);
+  const [clientApiPingMs, setClientApiPingMs] = useState<number | null>(null);
   const terminalLogContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Multi API Key & Single-Bot Lock State
@@ -617,6 +680,7 @@ export default function AdminPage() {
         fetchSettings(basicAuth, sessionTok);
         fetchStats(activeApiKey);
         fetchBotLogs(basicAuth, sessionTok);
+        fetchSystemHealth(basicAuth, sessionTok);
       } else {
         playSound('error');
         resetTurnstileWidget();
@@ -755,6 +819,37 @@ export default function AdminPage() {
       fetchBotLogs(undefined, undefined, logsFilter, logsSearch);
     }
   }, [activeSection, logsFilter]);
+
+  const fetchSystemHealth = async (authOverride?: string, tokenOverride?: string, notify = false) => {
+    setIsLoadingSystemHealth(true);
+    const start = Date.now();
+    try {
+      const res = await fetch('/api/admin/system', {
+        headers: getAdminHeaders(authOverride, tokenOverride),
+        cache: 'no-store',
+      });
+      const elapsed = Math.max(1, Date.now() - start);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setClientApiPingMs(elapsed);
+        setSystemHealth(data);
+        if (notify) {
+          playSound('success');
+          showToast('Status CPU, RAM, Koneksi & MongoDB diperbarui!', 'success');
+        }
+      } else if (notify) {
+        playSound('error');
+        showToast(data.error || 'Gagal membaca metrik sistem', 'error');
+      }
+    } catch {
+      if (notify) {
+        playSound('error');
+        showToast('Gagal terhubung ke endpoint monitor sistem', 'error');
+      }
+    } finally {
+      setIsLoadingSystemHealth(false);
+    }
+  };
 
   const fetchApiKeys = async (authOverride?: string, tokenOverride?: string, keyOverride?: string) => {
     setIsLoadingKeys(true);
@@ -2697,6 +2792,7 @@ if (!empty($otpData['found'])) {
                         fetchCleanupStats();
                         fetchDomains();
                         fetchApiKeys();
+                        fetchSystemHealth();
                         showToast('Data statistik berhasil disegarkan!', 'info');
                       }}
                       className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2.5 xs:px-3 py-1.5 text-[10px] xs:text-xs font-bold font-mono-custom flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] self-start sm:self-auto cursor-pointer flex-shrink-0"
@@ -2847,6 +2943,201 @@ if (!empty($otpData['found'])) {
                       </button>
                     </div>
                   </div>
+                </div>
+
+                {/* MONITOR SERVER, RAM, CPU, KONEKSI & KAPASITAS MONGODB (10-SEGMENT HEALTH BAR) */}
+                <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] w-full max-w-full overflow-hidden min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 mb-4 pb-3 border-b-2 border-dashed border-[var(--border-color)]">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[var(--color-green)] border-2 border-[var(--border-color)] flex items-center justify-center text-white shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
+                        <Cpu className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-heading font-black text-sm xs:text-base sm:text-lg uppercase tracking-tight text-[var(--text-main)]">
+                            HEALTH BAR SERVER &amp; KAPASITAS MONGODB
+                          </h3>
+                          {systemHealth?.runtime && (
+                            <span className="px-1.5 py-0.5 text-[9px] font-mono-custom font-black bg-[var(--color-yellow)] text-black border border-[var(--border-color)] uppercase">
+                              {systemHealth.runtime.runtimeLabel} ({systemHealth.runtime.region})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] xs:text-[11px] font-mono-custom text-[var(--text-muted)]">
+                          Pantau kapasitas database, memori container/host, beban CPU &amp; latensi internet (cek manual hemat kuota).
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isLoadingSystemHealth}
+                      onClick={() => {
+                        playSound('click');
+                        fetchSystemHealth(undefined, undefined, true);
+                      }}
+                      className="brutal-btn bg-[var(--color-yellow)] text-black hover:bg-yellow-400 px-3 py-1.5 text-[10px] xs:text-xs font-mono-custom font-black flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] self-start sm:self-auto cursor-pointer flex-shrink-0 disabled:opacity-60"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSystemHealth ? 'animate-spin' : ''}`} />
+                      <span>{isLoadingSystemHealth ? 'MENGECEK...' : 'CEK ULANG'}</span>
+                    </button>
+                  </div>
+
+                  {!systemHealth ? (
+                    <div className="p-4 border-2 border-dashed border-[var(--border-color)] text-center text-xs font-mono-custom text-[var(--text-muted)] bg-[#f8fbff] dark:bg-zinc-900">
+                      {isLoadingSystemHealth ? 'Memeriksa kapasitas MongoDB, RAM, CPU & koneksi...' : 'Klik CEK ULANG untuk memuat status sistem.'}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(() => {
+                        const db = systemHealth.database;
+                        const rt = systemHealth.runtime;
+                        const net = systemHealth.network;
+
+                        const dbPct = Math.min(100, Math.max(0, db.usagePercent));
+                        const dbTone: 'good' | 'warn' | 'bad' =
+                          dbPct >= 90 ? 'bad' : dbPct >= 70 ? 'warn' : 'good';
+
+                        const ramPct = Math.min(100, Math.max(0, rt.ramPercent));
+                        const ramTone: 'good' | 'warn' | 'bad' =
+                          ramPct >= 90 ? 'bad' : ramPct >= 75 ? 'warn' : 'good';
+
+                        const cpuPct = Math.min(100, Math.max(0, rt.cpuPercent));
+                        const cpuTone: 'good' | 'warn' | 'bad' =
+                          cpuPct >= 85 ? 'bad' : cpuPct >= 60 ? 'warn' : 'good';
+
+                        const avgLat = net.externalPingMs !== null
+                          ? Math.round((net.dbPingMs + net.externalPingMs) / 2)
+                          : net.dbPingMs;
+                        const netPct =
+                          net.externalStatus === 'offline'
+                            ? 25
+                            : avgLat <= 150
+                            ? 100
+                            : avgLat <= 350
+                            ? 80
+                            : 55;
+                        const netTone: 'good' | 'warn' | 'bad' =
+                          net.externalStatus === 'offline'
+                            ? 'bad'
+                            : avgLat > 350
+                            ? 'warn'
+                            : 'good';
+
+                        const cards = [
+                          {
+                            id: 'mongo',
+                            title: 'KAPASITAS MONGODB',
+                            icon: <Database className="w-3.5 h-3.5 text-[var(--color-green)]" />,
+                            badge: dbPct >= 90 ? 'PENUH' : dbPct >= 70 ? 'WASPADA' : 'AMAN',
+                            tone: dbTone,
+                            percent: dbPct,
+                            minLit: db.usedBytes > 0 ? 1 : 0,
+                            rightText: `${formatHealthBytes(db.usedBytes)} / ${db.quotaMb} MB`,
+                            desc: `Messages: ${formatHealthBytes(db.messagesBytes)} (${db.messagesCount}) • Logs: ${formatHealthBytes(db.logsBytes)} (${db.logsCount}) • Index: ${formatHealthBytes(db.indexBytes)}`,
+                          },
+                          {
+                            id: 'ram',
+                            title: 'MEMORI RAM',
+                            icon: <Server className="w-3.5 h-3.5 text-[var(--color-blue)]" />,
+                            badge: ramPct >= 90 ? 'KRITIS' : ramPct >= 75 ? 'TINGGI' : 'SEHAT',
+                            tone: ramTone,
+                            percent: ramPct,
+                            minLit: 1,
+                            rightText: `${formatHealthBytes(rt.ramUsedBytes)} / ${formatHealthBytes(rt.ramLimitBytes)}`,
+                            desc: `Heap Node: ${formatHealthBytes(rt.heapUsedBytes)} / ${formatHealthBytes(rt.heapTotalBytes)} • Mode: ${rt.isServerless ? 'Container Serverless' : 'Host OS'}`,
+                          },
+                          {
+                            id: 'cpu',
+                            title: 'CPU & PROSESOR',
+                            icon: <Cpu className="w-3.5 h-3.5 text-[var(--color-purple)]" />,
+                            badge: cpuPct >= 85 ? 'BERAT' : cpuPct >= 60 ? 'SEDANG' : 'RINGAN',
+                            tone: cpuTone,
+                            percent: cpuPct,
+                            minLit: 1,
+                            rightText: `${cpuPct}% (${rt.cpuCores} vCPU)`,
+                            desc: `Load Avg: ${rt.loadAvg1m} • Node ${rt.nodeVersion} (${rt.platform}) • Uptime: ${formatUptimeShort(rt.uptimeSeconds)}`,
+                          },
+                          {
+                            id: 'net',
+                            title: 'INTERNET & LATENSI PING',
+                            icon: <Globe className="w-3.5 h-3.5 text-[var(--color-orange)]" />,
+                            badge:
+                              net.externalStatus === 'offline'
+                                ? 'GANGGUAN'
+                                : avgLat > 350
+                                ? 'LAMBAT'
+                                : avgLat <= 150
+                                ? 'PRIMA'
+                                : 'STABIL',
+                            tone: netTone,
+                            percent: netPct,
+                            minLit: 1,
+                            rightText: `${netPct}% (${avgLat}ms)`,
+                            desc: `DB Ping: ${net.dbPingMs}ms • Net Ext: ${net.externalPingMs !== null ? `${net.externalPingMs}ms` : 'Offline'} • Web: ${clientApiPingMs ?? '-'}ms • Mail 24j: ${formatHealthBytes(db.trafficBytes24h)}`,
+                          },
+                        ];
+
+                        const pillColor = {
+                          good: 'bg-[var(--color-green)] text-white',
+                          warn: 'bg-[var(--color-yellow)] text-black',
+                          bad: 'bg-[var(--color-red)] text-white',
+                        };
+                        const barColor = {
+                          good: 'bg-[var(--color-green)]',
+                          warn: 'bg-[var(--color-orange)]',
+                          bad: 'bg-[var(--color-red)]',
+                        };
+
+                        return cards.map((card) => {
+                          const lit = Math.min(10, Math.max(card.minLit, Math.round(card.percent / 10)));
+                          return (
+                            <div
+                              key={card.id}
+                              className="p-3 bg-[#f8fbff] dark:bg-zinc-900 border-[2px] border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-mono-custom">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {card.icon}
+                                  <span className="font-black uppercase text-[var(--text-main)] truncate">
+                                    {card.title}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0.2 text-[8.5px] font-black border border-black uppercase flex-shrink-0 ${pillColor[card.tone]}`}
+                                  >
+                                    {card.badge}
+                                  </span>
+                                </div>
+                                <span className="font-black text-[10px] text-[var(--text-main)] flex-shrink-0">
+                                  {card.percent}%
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-10 gap-0.5 p-0.5 bg-white dark:bg-zinc-950 border-[2px] border-[var(--border-color)] h-3.5">
+                                {Array.from({ length: 10 }).map((_, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`h-full transition-colors ${
+                                      idx < lit ? barColor[card.tone] : 'bg-zinc-200 dark:bg-zinc-800 opacity-50'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono-custom">
+                                <span className="font-black text-[var(--color-blue)]">
+                                  {card.rightText}
+                                </span>
+                              </div>
+                              <p className="text-[9.5px] font-mono-custom text-[var(--text-muted)] leading-snug break-words">
+                                {card.desc}
+                              </p>
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                  )}
                 </div>
 
                 {/* HEYFLATIMO - TERMINAL (Mac Style 3 Color Dots + Glow & Animated Icons) */}
