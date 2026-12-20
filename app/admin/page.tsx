@@ -270,6 +270,26 @@ export default function AdminPage() {
   const [copiedEndpointId, setCopiedEndpointId] = useState<string | null>(null);
   const [copiedCurlId, setCopiedCurlId] = useState<string | null>(null);
   const [playApiKeyChoice, setPlayApiKeyChoice] = useState<string>('');
+  const [isPlayApiKeyDropdownOpen, setIsPlayApiKeyDropdownOpen] = useState(false);
+  const playApiKeyDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isPlayApiKeyDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (playApiKeyDropdownRef.current && !playApiKeyDropdownRef.current.contains(e.target as Node)) {
+        setIsPlayApiKeyDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsPlayApiKeyDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isPlayApiKeyDropdownOpen]);
   const [endpointPlayParams, setEndpointPlayParams] = useState<Record<string, Record<string, string>>>({
     generate: { prefix: '', domain: '' },
     inbox: { email: '' },
@@ -5168,7 +5188,7 @@ if (!empty($otpData['found'])) {
 
             {/* 4. DOKUMENTASI REST API INTERAKTIF (PLAYABLE) */}
             {activeSection === 'endpoints' && (
-              <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] space-y-4 w-full max-w-full overflow-hidden min-w-0">
+              <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] space-y-4 w-full max-w-full overflow-x-clip min-w-0">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b-2 border-dashed border-[var(--border-color)]">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[var(--color-blue)] text-white border-2 border-[var(--border-color)] flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
@@ -5197,26 +5217,122 @@ if (!empty($otpData['found'])) {
                       <Key className="w-4 h-4 text-[var(--color-orange)] flex-shrink-0" />
                       <span>PILIH API KEY UNTUK TOMBOL PLAY:</span>
                     </div>
-                    <div className="flex items-center gap-2 flex-wrap flex-1 md:max-w-md">
-                      <select
-                        value={playApiKeyChoice || safeKey}
-                        onChange={(e) => setPlayApiKeyChoice(e.target.value)}
-                        className="brutal-input flex-1 min-w-[200px] px-2.5 py-1.5 text-xs font-mono-custom font-bold"
-                      >
-                        {apiKeys.length > 0 ? (
-                          apiKeys.map((k) => (
-                            <option key={k.id} value={k.key}>
-                              {k.name} ({k.isActive ? 'AKTIF' : 'NONAKTIF'}) • {k.key.slice(0, 14)}...
-                            </option>
-                          ))
-                        ) : (
-                          <option value={safeKey}>Master Key ({safeKey.slice(0, 14)}...)</option>
-                        )}
-                      </select>
+                    <div className="flex items-center gap-2 flex-1 md:max-w-md min-w-0">
+                      <div className="relative flex-1 min-w-0" ref={playApiKeyDropdownRef}>
+                        {(() => {
+                          const currentKeyVal = (playApiKeyChoice || safeKey || '').trim();
+                          const keyOptions =
+                            apiKeys.length > 0
+                              ? apiKeys
+                              : [
+                                  {
+                                    id: 'master-default',
+                                    name: 'Master API Key',
+                                    key: safeKey,
+                                    isActive: true,
+                                    isSingleBot: false,
+                                    boundIdentifier: null,
+                                  },
+                                ];
+                          const selectedObj =
+                            keyOptions.find((k) => k.key === currentKeyVal) || keyOptions[0];
+
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playSound('click');
+                                  setIsPlayApiKeyDropdownOpen((prev) => !prev);
+                                }}
+                                aria-expanded={isPlayApiKeyDropdownOpen}
+                                className="brutal-btn w-full bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[var(--text-main)] px-3 py-2 text-xs font-mono-custom font-bold flex items-center justify-between gap-2 shadow-[2px_2px_0px_var(--shadow-color)] cursor-pointer text-left"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className={`px-1.5 py-0.2 text-[9px] font-black border border-black uppercase flex-shrink-0 ${
+                                      selectedObj.isActive
+                                        ? 'bg-[var(--color-green)] text-white'
+                                        : 'bg-[var(--color-red)] text-white'
+                                    }`}
+                                  >
+                                    {selectedObj.isActive ? 'AKTIF' : 'JEDA'}
+                                  </span>
+                                  <span className="truncate font-black">{selectedObj.name}</span>
+                                  <span className="hidden xs:inline text-[10px] text-[var(--text-muted)] font-normal truncate">
+                                    • {selectedObj.key.slice(0, 12)}...
+                                  </span>
+                                </div>
+                                <ChevronDown
+                                  className={`w-4 h-4 flex-shrink-0 transition-transform duration-150 ${
+                                    isPlayApiKeyDropdownOpen ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+
+                              {isPlayApiKeyDropdownOpen && (
+                                <div className="absolute left-0 right-0 mt-2 bg-[var(--card-bg)] border-[2.5px] border-[var(--border-color)] shadow-[4px_4px_0px_var(--shadow-color)] z-40 p-1.5 space-y-1 max-h-64 overflow-y-auto">
+                                  <div className="px-2 py-1 border-b border-dashed border-[var(--border-color)] flex items-center justify-between text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)]">
+                                    <span>DAFTAR API KEY ({keyOptions.length})</span>
+                                    <span>PILIH 1 KUNCI</span>
+                                  </div>
+                                  {keyOptions.map((k) => {
+                                    const isSelected = k.key === selectedObj.key;
+                                    return (
+                                      <button
+                                        key={k.id}
+                                        type="button"
+                                        onClick={() => {
+                                          playSound('click');
+                                          setPlayApiKeyChoice(k.key);
+                                          setIsPlayApiKeyDropdownOpen(false);
+                                        }}
+                                        className={`w-full text-left px-2.5 py-2 border-[1.5px] transition-colors flex items-center justify-between gap-2 text-xs font-mono-custom cursor-pointer ${
+                                          isSelected
+                                            ? 'bg-[var(--color-yellow)] text-black border-[var(--border-color)] font-black'
+                                            : 'bg-transparent text-[var(--text-main)] border-transparent hover:border-[var(--border-color)] hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                        }`}
+                                      >
+                                        <div className="min-w-0 space-y-0.5">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span
+                                              className={`px-1.5 py-0.2 text-[8.5px] font-black border border-black uppercase flex-shrink-0 ${
+                                                k.isActive
+                                                  ? 'bg-[var(--color-green)] text-white'
+                                                  : 'bg-[var(--color-red)] text-white'
+                                              }`}
+                                            >
+                                              {k.isActive ? 'AKTIF' : 'JEDA'}
+                                            </span>
+                                            <span className="font-black truncate">{k.name}</span>
+                                            {k.isSingleBot && (
+                                              <span className="px-1 py-0.2 text-[8px] font-black border border-black bg-sky-100 text-sky-900 uppercase">
+                                                {k.boundIdentifier ? '1-BOT LOCKED' : '1-BOT'}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div
+                                            className={`text-[10px] truncate ${
+                                              isSelected ? 'text-black/75' : 'text-[var(--text-muted)]'
+                                            }`}
+                                          >
+                                            {k.key.slice(0, 18)}••••{k.key.slice(-4)}
+                                          </div>
+                                        </div>
+                                        {isSelected && <Check className="w-4 h-4 flex-shrink-0" />}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
                       <button
                         type="button"
                         onClick={() => fetchApiKeys()}
-                        className="brutal-btn bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1.5 text-[10px] font-black cursor-pointer"
+                        className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 px-2.5 py-2 text-[10px] font-black cursor-pointer shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0"
                         title="Refresh daftar API Key"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
