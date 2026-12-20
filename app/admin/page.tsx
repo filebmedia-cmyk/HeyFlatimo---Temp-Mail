@@ -5433,18 +5433,21 @@ if (!empty($otpData['found'])) {
                             </div>
                           )}
 
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono-custom">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono-custom w-full min-w-0">
                             {/* Expiry Date */}
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5 min-w-0 w-full max-w-full">
                               <label className="block text-[10px] font-black uppercase text-[var(--text-main)]">
                                 Tanggal Kedaluwarsa (Expired At):
                               </label>
-                              <input
-                                type="datetime-local"
-                                value={draft.expiresAt}
-                                onChange={(e) => setKeyLimitDraftField(k, 'expiresAt', e.target.value)}
-                                className="brutal-input w-full px-2.5 py-1.5 text-xs font-bold"
-                              />
+                              <div className="w-full min-w-0 max-w-full pr-1 pb-1">
+                                <input
+                                  type="datetime-local"
+                                  value={draft.expiresAt}
+                                  onChange={(e) => setKeyLimitDraftField(k, 'expiresAt', e.target.value)}
+                                  style={{ minWidth: 0, maxWidth: '100%' }}
+                                  className="brutal-input block w-full min-w-0 max-w-full box-border appearance-none px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold"
+                                />
+                              </div>
                               <div className="flex items-center gap-1 flex-wrap">
                                 {[
                                   { label: '+1 Hari', days: 1 },
@@ -5474,18 +5477,20 @@ if (!empty($otpData['found'])) {
                             </div>
 
                             {/* Daily Limit */}
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5 min-w-0 w-full max-w-full">
                               <label className="block text-[10px] font-black uppercase text-[var(--text-main)]">
                                 Batas Request per 24 Jam (Kosong/0 = Unlimited):
                               </label>
-                              <input
-                                type="number"
-                                min={0}
-                                value={draft.dailyLimit}
-                                onChange={(e) => setKeyLimitDraftField(k, 'dailyLimit', e.target.value)}
-                                placeholder="Unlimited (mis. 500)"
-                                className="brutal-input w-full px-2.5 py-1.5 text-xs font-bold"
-                              />
+                              <div className="w-full min-w-0 max-w-full pr-1 pb-1">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={draft.dailyLimit}
+                                  onChange={(e) => setKeyLimitDraftField(k, 'dailyLimit', e.target.value)}
+                                  placeholder="Unlimited (mis. 500)"
+                                  className="brutal-input block w-full min-w-0 max-w-full box-border px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold"
+                                />
+                              </div>
                               <div className="flex items-center gap-1 flex-wrap">
                                 {['100', '500', '2000'].map((q) => (
                                   <button

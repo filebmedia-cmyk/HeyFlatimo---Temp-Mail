@@ -234,6 +234,16 @@ pre {
   color: var(--text-main);
   box-shadow: 3px 3px 0px var(--shadow-color);
   transition: all 0.15s ease;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+input[type='datetime-local'].brutal-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 @media (min-width: 640px) {
