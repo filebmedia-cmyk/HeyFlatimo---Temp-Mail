@@ -10,6 +10,8 @@ export interface IApiKey extends Document {
   lastUsedIp: string | null;
   totalRequests: number;
   isActive: boolean;
+  expiresAt?: Date | null;
+  dailyLimit?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +58,14 @@ const ApiKeySchema = new Schema<IApiKey>(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+    dailyLimit: {
+      type: Number,
+      default: null,
     },
   },
   {

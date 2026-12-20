@@ -34,6 +34,8 @@ interface MessageListProps {
   onSelectMessageForSplit: (message: EmailMessage) => void;
   onDeleteMessage: (id: string) => void;
   onClearAll: () => void;
+  onMarkAllRead?: () => void;
+  unreadCount?: number;
   onCopySuccess?: (message: string) => void;
   onReadMessage?: () => void;
 }
@@ -52,6 +54,8 @@ export default function MessageList({
   onSelectMessageForSplit,
   onDeleteMessage,
   onClearAll,
+  onMarkAllRead,
+  unreadCount = 0,
   onCopySuccess,
   onReadMessage,
 }: MessageListProps) {
@@ -137,8 +141,8 @@ export default function MessageList({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari pesan / OTP..."
-                className="brutal-input pl-6 pr-6 py-1 text-[11px] font-mono-custom font-bold w-36 xs:w-44 bg-white dark:bg-zinc-900"
+                placeholder="Cari pengirim / subjek / OTP..."
+                className="brutal-input pl-6 pr-6 py-1 text-[11px] font-mono-custom font-bold w-40 xs:w-48 bg-white dark:bg-zinc-900"
               />
               {searchQuery && (
                 <button
@@ -151,6 +155,19 @@ export default function MessageList({
                 </button>
               )}
             </div>
+          )}
+
+          {messages.length > 0 && unreadCount > 0 && onMarkAllRead && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="brutal-btn bg-[var(--color-green)] text-white px-2 xs:px-2.5 sm:px-3 py-1 sm:py-1.5 text-[10px] xs:text-[11px] font-bold font-mono-custom flex items-center gap-1 hover:bg-emerald-600 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
+              title="Tandai semua pesan sudah dibaca"
+            >
+              <CheckCircle className="w-3 h-3 xs:w-3.5 xs:h-3.5 flex-shrink-0" />
+              <span className="hidden sm:inline">DIBACA SEMUA</span>
+              <span className="sm:hidden">DIBACA ({unreadCount})</span>
+            </button>
           )}
 
           {messages.length > 0 && (

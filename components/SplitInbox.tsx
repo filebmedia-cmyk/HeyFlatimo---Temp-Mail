@@ -14,6 +14,9 @@ import {
   BellOff,
   Sun,
   Moon,
+  Search,
+  X,
+  CheckCircle,
 } from 'lucide-react';
 import MessageReader, { EmailMessage } from './MessageReader';
 import { formatDateWIB, formatTimeAgo } from '@/lib/formatters';
@@ -28,6 +31,8 @@ interface SplitInboxProps {
   isRefreshing: boolean;
   onDeleteMessage: (id: string) => void;
   onClearAll: () => void;
+  onMarkAllRead?: () => void;
+  unreadCount?: number;
   onCopyText: (text: string) => void;
   onCopySuccess?: (msg: string) => void;
   isDark?: boolean;
@@ -46,6 +51,8 @@ export default function SplitInbox({
   isRefreshing,
   onDeleteMessage,
   onClearAll,
+  onMarkAllRead,
+  unreadCount = 0,
   onCopyText,
   onCopySuccess,
   isDark,
@@ -54,6 +61,19 @@ export default function SplitInbox({
   onToggleSound,
 }: SplitInboxProps) {
   const [mobileShowReader, setMobileShowReader] = useState<boolean>(Boolean(selectedMessage));
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const filteredMessages = messages.filter((msg) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (msg.sender && msg.sender.toLowerCase().includes(q)) ||
+      (msg.senderName && msg.senderName.toLowerCase().includes(q)) ||
+      (msg.senderAddress && msg.senderAddress.toLowerCase().includes(q)) ||
+      (msg.subject && msg.subject.toLowerCase().includes(q)) ||
+      (msg.bodyText && msg.bodyText.toLowerCase().includes(q))
+    );
+  });
 
   // Auto-switch to reader on mobile when a message is selected
   useEffect(() => {
@@ -132,6 +152,18 @@ export default function SplitInbox({
             </button>
           )}
 
+          {messages.length > 0 && unreadCount > 0 && onMarkAllRead && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="brutal-btn bg-[var(--color-green)] text-white hover:bg-emerald-600 px-2 xs:px-2.5 py-1.5 text-xs hidden sm:flex items-center gap-1 shadow-[2px_2px_0px_var(--shadow-color)]"
+              title="Tandai Semua Pesan Sudah Dibaca"
+            >
+              <CheckCircle className="w-3 h-3 xs:w-3.5 xs:h-3.5" />
+              <span className="text-[10px] font-bold font-mono-custom">DIBACA SEMUA</span>
+            </button>
+          )}
+
           {messages.length > 0 && (
             <button
               onClick={onClearAll}
@@ -168,6 +200,42 @@ export default function SplitInbox({
             mobileShowReader ? 'hidden md:flex' : 'flex'
           }`}
         >
+          {messages.length > 0 && (
+            <div className="sticky top-0 z-10 p-2 bg-[#f0f9ff] dark:bg-zinc-950 border-b-[2px] border-[var(--border-color)] flex items-center gap-1.5">
+              <div className="relative flex-1 flex items-center">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari pengirim / subjek / OTP..."
+                  className="brutal-input w-full pl-7 pr-7 py-1 text-[11px] font-mono-custom font-bold bg-white dark:bg-zinc-900"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+                    title="Hapus pencarian"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              {unreadCount > 0 && onMarkAllRead && (
+                <button
+                  type="button"
+                  onClick={onMarkAllRead}
+                  className="sm:hidden brutal-btn bg-[var(--color-green)] text-white px-2 py-1 text-[10px] font-black flex items-center gap-1 flex-shrink-0"
+                  title="Tandai dibaca semua"
+                >
+                  <CheckCircle className="w-3 h-3" />
+                  <span>DIBACA</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center p-6 sm:p-8 text-center opacity-75 my-auto select-none">
               <div className="relative mb-4 flex items-center justify-center">
@@ -184,9 +252,18 @@ export default function SplitInbox({
                 Belum ada email masuk. Kirim email atau minta kode verifikasi ke alamat ini.
               </p>
             </div>
+          ) : filteredMessages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-6 text-center my-auto space-y-2">
+              <p className="font-heading font-black text-xs uppercase text-[var(--text-main)]">
+                Tidak Ada Pesan Cocok
+              </p>
+              <p className="font-mono-custom text-[11px] text-[var(--text-muted)]">
+                Kata kunci &ldquo;{searchQuery}&rdquo; tidak ditemukan.
+              </p>
+            </div>
           ) : (
             <div className="divide-y-[2px] sm:divide-y-[2.5px] divide-[var(--border-color)]">
-              {messages.map((msg) => {
+              {filteredMessages.map((msg) => {
                 const isSelected = selectedMessage?.id === msg.id;
 
                 return (

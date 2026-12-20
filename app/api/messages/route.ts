@@ -337,3 +337,76 @@ export async function DELETE(req: NextRequest) {
     );
   }
 }
+
+export async function PATCH(req: NextRequest) {
+  const rateLimit = checkRateLimit(req, { maxRequests: 60, windowMs: 60 * 1000, keyPrefix: 'messages_patch' });
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Too Many Requests: Permintaan terlalu cepat.' },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const { searchParams } = new URL(req.url);
+    const emailRaw = (searchParams.get('email') || searchParams.get('address'))?.trim().toLowerCase();
+
+    if (!emailRaw) {
+      return NextResponse.json({ error: 'Parameter "email" is required' }, { status: 400 });
+    }
+
+    const email = emailRaw.replace(/[^a-z0-9.@_-]/g, '');
+
+    const { getAccessSettings } = await import('@/lib/settings');
+    const access = await getAccessSettings();
+    if (access.enabled) {
+      const accessToken = req.headers.get('x-access-token') || searchParams.get('access_token') || '';
+      const { verifyAccessToken } = await import('@/lib/auth');
+      const isAccessValid = verifyAccessToken(accessToken, access.key) || accessToken === access.key;
+      if (!isAccessValid) {
+        return NextResponse.json(
+          { error: 'Akses ditolak. Layanan email dikunci oleh Access Gate.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    const { verifyVipSessionToken } = await import('@/lib/auth');
+    const vipToken = req.headers.get('x-vip-token') || searchParams.get('vip_token') || '';
+    const isVipTokenValid = verifyVipSessionToken(vipToken);
+
+    if (email.includes('@')) {
+      const isVip = await checkIsVipDomain(email);
+      const domainPart = extractDomainFromEmail(email);
+      if (isVip && !isVipTokenValid) {
+        return NextResponse.json(
+          { error: `Domain @${domainPart} berstatus VIP eksklusif.` },
+          { status: 403 }
+        );
+      }
+    }
+
+    await connectToDatabase();
+
+    let query: any = {};
+    if (email.includes('@')) {
+      query.recipient = email;
+    } else {
+      query.recipient = { $regex: new RegExp(`^${escapeRegex(email)}@`, 'i') };
+    }
+
+    const result = await Message.updateMany({ ...query, isRead: { $ne: true } }, { $set: { isRead: true } });
+
+    return NextResponse.json({
+      success: true,
+      modifiedCount: result.modifiedCount || 0,
+      message: 'Semua pesan ditandai sudah dibaca',
+    });
+  } catch (error: any) {
+    console.error('Error marking messages read:', error);
+    return NextResponse.json(
+      { error: 'Failed to update messages', details: error.message },
+      { status: 500 }
+    );
+  }
+}

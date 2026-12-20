@@ -110,6 +110,9 @@ export interface TelegramSettings {
   adminId?: string;
   enabled: boolean;
   webhookUrl?: string;
+  alertOnLoginLock?: boolean;
+  alertOnDbHigh?: boolean;
+  dbAlertThresholdPercent?: number;
 }
 
 export interface RetentionSettings {
@@ -122,6 +125,9 @@ const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
   adminId: '',
   enabled: false,
   webhookUrl: '',
+  alertOnLoginLock: true,
+  alertOnDbHigh: true,
+  dbAlertThresholdPercent: 80,
 };
 
 const DEFAULT_RETENTION_SETTINGS: RetentionSettings = {

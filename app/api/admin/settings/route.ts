@@ -25,6 +25,7 @@ import {
   getTelegramWebhookInfo,
   setTelegramWebhook,
   deleteTelegramWebhook,
+  sendTelegramAdminAlert,
 } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
@@ -129,6 +130,46 @@ export async function POST(req: NextRequest) {
           success: true,
           message: `Koneksi Bot Berhasil! Bot: @${testRes.bot?.username} (${testRes.bot?.first_name})`,
           bot: testRes.bot,
+        });
+      }
+
+      if (body.telegramAction === 'test_alert') {
+        const currentSettings = await getTelegramSettings();
+        const targetAdminId = String(body.adminId ?? currentSettings.adminId ?? '').trim();
+        if (!targetAdminId) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'ID Telegram Admin belum diisi. Silakan isi ID Admin terlebih dahulu untuk mengirim tes alert.',
+            },
+            { status: 400 }
+          );
+        }
+        // Simpan sementara token/adminId jika baru diketik user di form
+        if (body.botToken || body.adminId !== undefined) {
+          await saveTelegramSettings({
+            botToken: token,
+            adminId: targetAdminId,
+          });
+        }
+        const alertRes = await sendTelegramAdminAlert(
+          'test_alert',
+          'TES ALERT ADMIN HEYFLATIMO',
+          [
+            'Koneksi notifikasi alert keamanan & sistem ke Telegram Admin aktif.',
+            'Alert lockout brute-force & kapasitas database siap berjalan otomatis.',
+          ],
+          { force: true, cooldownMs: 0 }
+        );
+        if (!alertRes.sent) {
+          return NextResponse.json(
+            { success: false, error: alertRes.error || 'Gagal mengirim pesan tes ke Telegram Admin.' },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          message: `Pesan Tes Alert berhasil dikirim ke Telegram Admin (${targetAdminId})!`,
         });
       }
 
@@ -245,12 +286,21 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const thresholdNum = Number(incomingTg.dbAlertThresholdPercent);
       updatedTelegram = await saveTelegramSettings({
         botToken: cleanToken,
         botUsername: botUser,
         adminId: adminId,
         enabled: isEnabled,
         webhookUrl: hookUrl,
+        alertOnLoginLock:
+          incomingTg.alertOnLoginLock !== undefined ? Boolean(incomingTg.alertOnLoginLock) : undefined,
+        alertOnDbHigh:
+          incomingTg.alertOnDbHigh !== undefined ? Boolean(incomingTg.alertOnDbHigh) : undefined,
+        dbAlertThresholdPercent:
+          !isNaN(thresholdNum) && thresholdNum >= 50 && thresholdNum <= 98
+            ? Math.round(thresholdNum)
+            : undefined,
       });
     }
 

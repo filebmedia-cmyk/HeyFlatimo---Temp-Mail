@@ -59,6 +59,27 @@ export async function PATCH(
       apiKeyDoc.name = body.name.trim();
     }
 
+    // 4.5 Action: Update Expiry & Daily Quota Limits
+    if (body.expiresAt !== undefined) {
+      if (!body.expiresAt) {
+        apiKeyDoc.expiresAt = null;
+      } else {
+        const parsedDate = new Date(body.expiresAt);
+        if (isNaN(parsedDate.getTime())) {
+          return NextResponse.json(
+            { error: 'Format tanggal kedaluwarsa (expiresAt) tidak valid.' },
+            { status: 400 }
+          );
+        }
+        apiKeyDoc.expiresAt = parsedDate;
+      }
+    }
+
+    if (body.dailyLimit !== undefined) {
+      const numLimit = Number(body.dailyLimit);
+      apiKeyDoc.dailyLimit = !body.dailyLimit || isNaN(numLimit) || numLimit <= 0 ? null : Math.floor(numLimit);
+    }
+
     // 5. Action: Update Key String (Custom API Key)
     if (typeof body.key === 'string' && body.key.trim()) {
       const newKeyValue = body.key.trim();
@@ -92,6 +113,8 @@ export async function PATCH(
         lastUsedIp: apiKeyDoc.lastUsedIp,
         totalRequests: apiKeyDoc.totalRequests,
         isActive: apiKeyDoc.isActive,
+        expiresAt: apiKeyDoc.expiresAt ? apiKeyDoc.expiresAt.toISOString() : null,
+        dailyLimit: typeof apiKeyDoc.dailyLimit === 'number' && apiKeyDoc.dailyLimit > 0 ? apiKeyDoc.dailyLimit : null,
         createdAt: apiKeyDoc.createdAt.toISOString(),
       },
     });

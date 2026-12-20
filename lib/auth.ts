@@ -327,6 +327,40 @@ export async function validateApiKeyDetailed(
         };
       }
 
+      if (apiKeyDoc.expiresAt && new Date(apiKeyDoc.expiresAt).getTime() <= Date.now()) {
+        return {
+          valid: false,
+          error: 'Forbidden: Masa berlaku API Key ini sudah kedaluwarsa (Expired).',
+          status: 403,
+        };
+      }
+
+      if (typeof apiKeyDoc.dailyLimit === 'number' && apiKeyDoc.dailyLimit > 0) {
+        try {
+          const { BotLog } = await import('@/lib/models/BotLog');
+          const trimmedKey = String(apiKeyDoc.key || '').trim();
+          const snippet =
+            trimmedKey.length <= 8
+              ? `${trimmedKey.slice(0, 3)}***`
+              : `${trimmedKey.slice(0, 7)}...${trimmedKey.slice(-4)}`;
+          const past24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          const usedLast24h = await BotLog.countDocuments({
+            apiKeySnippet: snippet,
+            action: { $ne: 'email_in' },
+            createdAt: { $gte: past24h },
+          });
+          if (usedLast24h >= apiKeyDoc.dailyLimit) {
+            return {
+              valid: false,
+              error: `Too Many Requests: Kuota harian API Key (${usedLast24h}/${apiKeyDoc.dailyLimit} request / 24 jam) telah tercapai.`,
+              status: 429,
+            };
+          }
+        } catch {
+          // Abaikan jika pengecekan kuota log gagal agar request tidak terblokir keliru
+        }
+      }
+
       // Single-Bot (1 API Key = 1 Bot / 1 SC) Lock Mechanism
       if (apiKeyDoc.isSingleBot) {
         if (!apiKeyDoc.boundIdentifier) {

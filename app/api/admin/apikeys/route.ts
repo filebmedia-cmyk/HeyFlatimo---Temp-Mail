@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
       string,
       {
         requests24h: number;
+        usedLast24h: number;
         successCount24h: number;
         errorCount24h: number;
         blockedCount24h: number;
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
     >();
 
     try {
+      const past24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const logAgg = await BotLog.aggregate([
         {
           $match: {
@@ -60,6 +62,9 @@ export async function GET(req: NextRequest) {
           $group: {
             _id: '$apiKeySnippet',
             requests24h: { $sum: 1 },
+            usedLast24h: {
+              $sum: { $cond: [{ $gte: ['$createdAt', past24h] }, 1, 0] },
+            },
             successCount24h: {
               $sum: { $cond: [{ $in: ['$status', ['success', 'waiting']] }, 1, 0] },
             },
@@ -83,6 +88,7 @@ export async function GET(req: NextRequest) {
           const samples = Number(row.latencySamples || 0);
           healthMap.set(snippet, {
             requests24h: Number(row.requests24h || 0),
+            usedLast24h: Number(row.usedLast24h || 0),
             successCount24h: Number(row.successCount24h || 0),
             errorCount24h: Number(row.errorCount24h || 0),
             blockedCount24h: Number(row.blockedCount24h || 0),
@@ -108,6 +114,9 @@ export async function GET(req: NextRequest) {
         lastUsedIp: k.lastUsedIp || null,
         totalRequests: k.totalRequests || 0,
         isActive: k.isActive !== false,
+        expiresAt: k.expiresAt ? new Date(k.expiresAt).toISOString() : null,
+        dailyLimit: typeof k.dailyLimit === 'number' && k.dailyLimit > 0 ? k.dailyLimit : null,
+        usedLast24h: health?.usedLast24h || 0,
         requests24h: health?.requests24h || 0,
         successCount24h: health?.successCount24h || 0,
         errorCount24h: health?.errorCount24h || 0,

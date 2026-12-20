@@ -11,6 +11,7 @@ import {
   resetLoginFailures,
 } from '@/lib/rateLimiter';
 import { getTurnstileSettings, recordAdminLoginAudit } from '@/lib/settings';
+import { sendTelegramAdminAlert } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
 
@@ -143,6 +144,11 @@ export async function POST(req: NextRequest) {
           status: 'locked',
           message: 'Salah password 5x berturut-turut — IP dikunci 15 menit.',
         });
+        void sendTelegramAdminAlert('login_lock', 'ALERT KEAMANAN: LOGIN ADMIN TERKUNCI', [
+          `IP Penyerang: ${clientIp}`,
+          `Username dicoba: ${username || '-'}`,
+          `Status: Salah password 5x berturut-turut (IP dikunci 15 menit).`,
+        ]);
         return NextResponse.json(
           {
             error: `Password salah 5 kali berturut-turut! IP Anda dikunci selama 15 menit.`,

@@ -5,6 +5,8 @@ import { connectToDatabase } from '@/lib/mongodb';
 import { Message } from '@/lib/models/Message';
 import { BotLog } from '@/lib/models/BotLog';
 import { verifyAdminRequest } from '@/lib/auth';
+import { getTelegramSettings } from '@/lib/settings';
+import { sendTelegramAdminAlert } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +71,20 @@ export async function GET(req: NextRequest) {
     const storageBytes = Number(dbStats?.storageSize || 0);
     const usedBytes = dataBytes + indexBytes;
     const dbUsagePercent = Math.min(100, Number(((usedBytes / quotaBytes) * 100).toFixed(2)));
+
+    // Trigger Telegram alert if DB usage reaches configured threshold
+    try {
+      const tg = await getTelegramSettings();
+      const threshold = Math.min(98, Math.max(50, Number(tg.dbAlertThresholdPercent || 80)));
+      if (tg.alertOnDbHigh !== false && dbUsagePercent >= threshold) {
+        const usedMbText = (usedBytes / (1024 * 1024)).toFixed(2);
+        void sendTelegramAdminAlert('db_high', 'ALERT KAPASITAS MONGODB TINGGI', [
+          `Pemakaian saat ini: ${dbUsagePercent}% (${usedMbText} MB / ${quotaMb} MB)`,
+          `Ambang alert: ${threshold}%`,
+          `Saran: Jalankan pembersihan pesan lama atau kurangi masa retensi data di menu DB Cleaner.`,
+        ]);
+      }
+    } catch {}
 
     // 2. Measure External Internet Connectivity Latency (Tiny Cloudflare trace)
     let externalPingMs: number | null = null;

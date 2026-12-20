@@ -326,3 +326,70 @@ export async function deleteTelegramWebhook(botToken: string): Promise<{ success
     return { success: false, error: err.message || 'Connection error while deleting webhook' };
   }
 }
+
+const telegramAlertCooldownMap = new Map<string, number>();
+
+/**
+ * Send automated security/system alert to Admin Telegram Chat ID (safely skips if adminId is empty).
+ */
+export async function sendTelegramAdminAlert(
+  category: 'login_lock' | 'db_high' | 'test_alert',
+  title: string,
+  detailLines: string[],
+  options: { force?: boolean; cooldownMs?: number } = {}
+): Promise<{ sent: boolean; skipped?: boolean; reason?: string; error?: string }> {
+  try {
+    const { getTelegramSettings } = await import('@/lib/settings');
+    const tg = await getTelegramSettings();
+
+    if (!tg.botToken || !tg.botToken.trim()) {
+      return { sent: false, skipped: true, reason: 'bot_token_empty' };
+    }
+    if (!tg.adminId || !tg.adminId.trim()) {
+      return { sent: false, skipped: true, reason: 'admin_id_empty' };
+    }
+
+    if (!options.force) {
+      if (category === 'login_lock' && tg.alertOnLoginLock === false) {
+        return { sent: false, skipped: true, reason: 'alert_disabled' };
+      }
+      if (category === 'db_high' && tg.alertOnDbHigh === false) {
+        return { sent: false, skipped: true, reason: 'alert_disabled' };
+      }
+    }
+
+    const cooldownMs = options.cooldownMs ?? (category === 'db_high' ? 60 * 60 * 1000 : 2 * 60 * 1000);
+    const now = Date.now();
+    if (!options.force && cooldownMs > 0) {
+      const lastSentAt = telegramAlertCooldownMap.get(category) || 0;
+      if (now - lastSentAt < cooldownMs) {
+        return { sent: false, skipped: true, reason: 'cooldown' };
+      }
+    }
+
+    const safeBody = detailLines.map((line) => escapeTelegramHtml(line)).join('\n');
+    const wibNow = new Date().toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const text = formatTelegramMessage(title, safeBody, { time: `${wibNow} WIB` });
+
+    const res = await sendTelegramMessage(tg.botToken.trim(), tg.adminId.trim(), text, {
+      parse_mode: 'HTML',
+    });
+
+    if (res.success) {
+      telegramAlertCooldownMap.set(category, now);
+      return { sent: true };
+    }
+    return { sent: false, error: res.error || 'Gagal mengirim notifikasi alert Telegram' };
+  } catch (err: any) {
+    return { sent: false, error: err?.message || 'Error internal alert Telegram' };
+  }
+}

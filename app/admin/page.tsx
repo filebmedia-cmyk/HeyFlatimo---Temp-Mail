@@ -70,6 +70,9 @@ export interface ApiKeyItem {
   lastUsedIp: string | null;
   totalRequests: number;
   isActive: boolean;
+  expiresAt?: string | null;
+  dailyLimit?: number | null;
+  usedLast24h?: number;
   requests24h?: number;
   successCount24h?: number;
   errorCount24h?: number;
@@ -189,7 +192,9 @@ function formatUptimeShort(totalSeconds?: number): string {
 type AdminSection =
   | 'dashboard'
   | 'domains'
+  | 'cfworker'
   | 'apikeys'
+  | 'keylimits'
   | 'endpoints'
   | 'telegram'
   | 'credentials'
@@ -520,7 +525,19 @@ export default function AdminPage() {
   const [telegramBotTokenInput, setTelegramBotTokenInput] = useState('');
   const [telegramAdminIdInput, setTelegramAdminIdInput] = useState('');
   const [telegramApiBaseUrlInput, setTelegramApiBaseUrlInput] = useState('');
+  const [telegramAlertLoginLock, setTelegramAlertLoginLock] = useState(true);
+  const [telegramAlertDbHigh, setTelegramAlertDbHigh] = useState(true);
+  const [telegramAlertDbThreshold, setTelegramAlertDbThreshold] = useState(80);
+  const [isTestingTelegramAlert, setIsTestingTelegramAlert] = useState(false);
   const [isSavingTelegram, setIsSavingTelegram] = useState(false);
+
+  // Dedicated Menu States: API Key Limits & Cloudflare Email Worker
+  const [keyLimitDrafts, setKeyLimitDrafts] = useState<
+    Record<string, { expiresAt: string; dailyLimit: string }>
+  >({});
+  const [savingLimitKeyId, setSavingLimitKeyId] = useState<string | null>(null);
+  const [cfWorkerSecretInput, setCfWorkerSecretInput] = useState('');
+  const [copiedCfWorkerScript, setCopiedCfWorkerScript] = useState(false);
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
   const [telegramTestResult, setTelegramTestResult] = useState<{ success: boolean; botName?: string; username?: string; error?: string } | null>(null);
   const [isSettingWebhook, setIsSettingWebhook] = useState(false);
@@ -1245,8 +1262,17 @@ export default function AdminPage() {
         if (data.telegram) {
           setTelegramEnabled(Boolean(data.telegram.enabled));
           if (data.telegram.botToken) setTelegramBotTokenInput(data.telegram.botToken);
-          if (data.telegram.adminId) setTelegramAdminIdInput(data.telegram.adminId);
+          if (data.telegram.adminId !== undefined) setTelegramAdminIdInput(data.telegram.adminId || '');
           if (data.telegram.apiBaseUrl) setTelegramApiBaseUrlInput(data.telegram.apiBaseUrl);
+          if (data.telegram.alertOnLoginLock !== undefined) {
+            setTelegramAlertLoginLock(Boolean(data.telegram.alertOnLoginLock));
+          }
+          if (data.telegram.alertOnDbHigh !== undefined) {
+            setTelegramAlertDbHigh(Boolean(data.telegram.alertOnDbHigh));
+          }
+          if (typeof data.telegram.dbAlertThresholdPercent === 'number') {
+            setTelegramAlertDbThreshold(data.telegram.dbAlertThresholdPercent);
+          }
         }
         const nextHero = {
           badgeText: data.heroHeader?.badgeText !== undefined ? String(data.heroHeader.badgeText) : heroBadgeInput,
@@ -1818,24 +1844,30 @@ export default function AdminPage() {
         headers: getAdminHeaders(),
         body: JSON.stringify({
           section: 'telegram',
-          data: {
-            enabled: telegramEnabled,
-            botToken: telegramBotTokenInput.trim(),
-            adminId: telegramAdminIdInput.trim(),
-            apiBaseUrl: telegramApiBaseUrlInput.trim() || undefined,
-          },
           telegram: {
             enabled: telegramEnabled,
             botToken: telegramBotTokenInput.trim(),
             adminId: telegramAdminIdInput.trim(),
             apiBaseUrl: telegramApiBaseUrlInput.trim() || undefined,
+            alertOnLoginLock: telegramAlertLoginLock,
+            alertOnDbHigh: telegramAlertDbHigh,
+            dbAlertThresholdPercent: telegramAlertDbThreshold,
+          },
+          data: {
+            enabled: telegramEnabled,
+            botToken: telegramBotTokenInput.trim(),
+            adminId: telegramAdminIdInput.trim(),
+            apiBaseUrl: telegramApiBaseUrlInput.trim() || undefined,
+            alertOnLoginLock: telegramAlertLoginLock,
+            alertOnDbHigh: telegramAlertDbHigh,
+            dbAlertThresholdPercent: telegramAlertDbThreshold,
           },
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         playSound('success');
-        showToast('Pengaturan Bot Telegram berhasil disimpan!', 'success');
+        showToast('Pengaturan Bot & Alert Telegram berhasil disimpan!', 'success');
       } else {
         playSound('error');
         showToast(data.error || 'Gagal menyimpan pengaturan telegram', 'error');
@@ -1845,6 +1877,107 @@ export default function AdminPage() {
       showToast('Koneksi gagal saat menyimpan pengaturan bot', 'error');
     } finally {
       setIsSavingTelegram(false);
+    }
+  };
+
+  const handleTestTelegramAlert = async () => {
+    if (!telegramBotTokenInput.trim()) {
+      playSound('error');
+      showToast('Masukkan Bot Token Telegram terlebih dahulu.', 'error');
+      return;
+    }
+    if (!telegramAdminIdInput.trim()) {
+      playSound('pop');
+      showToast('ID Admin Telegram masih kosong — isi ID Admin nanti jika ingin mengetes kirim alert.', 'info');
+      return;
+    }
+    setIsTestingTelegramAlert(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({
+          telegramAction: 'test_alert',
+          botToken: telegramBotTokenInput.trim(),
+          adminId: telegramAdminIdInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        showToast(data.message || 'Pesan tes alert terkirim ke Telegram Admin!', 'success');
+      } else {
+        playSound('error');
+        showToast(data.error || 'Gagal mengirim tes alert Telegram', 'error');
+      }
+    } catch {
+      playSound('error');
+      showToast('Gagal menghubungi server Telegram', 'error');
+    } finally {
+      setIsTestingTelegramAlert(false);
+    }
+  };
+
+  const toDatetimeLocalValue = (iso: string | null | undefined): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const getKeyLimitDraft = (k: ApiKeyItem): { expiresAt: string; dailyLimit: string } => {
+    if (keyLimitDrafts[k.id]) return keyLimitDrafts[k.id];
+    return {
+      expiresAt: toDatetimeLocalValue(k.expiresAt),
+      dailyLimit: typeof k.dailyLimit === 'number' && k.dailyLimit > 0 ? String(k.dailyLimit) : '',
+    };
+  };
+
+  const setKeyLimitDraftField = (k: ApiKeyItem, field: 'expiresAt' | 'dailyLimit', value: string) => {
+    const current = getKeyLimitDraft(k);
+    setKeyLimitDrafts((prev) => ({
+      ...prev,
+      [k.id]: {
+        ...current,
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleSaveKeyLimits = async (k: ApiKeyItem, override?: { expiresAt?: string; dailyLimit?: string }) => {
+    const draft = override ? { ...getKeyLimitDraft(k), ...override } : getKeyLimitDraft(k);
+    setSavingLimitKeyId(k.id);
+    try {
+      const payloadExpiresAt = draft.expiresAt.trim() ? new Date(draft.expiresAt).toISOString() : null;
+      const numericLimit = Number(draft.dailyLimit.trim());
+      const payloadDailyLimit =
+        !draft.dailyLimit.trim() || isNaN(numericLimit) || numericLimit <= 0
+          ? null
+          : Math.floor(numericLimit);
+
+      const res = await fetch(`/api/admin/apikeys/${k.id}`, {
+        method: 'PATCH',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({
+          expiresAt: payloadExpiresAt,
+          dailyLimit: payloadDailyLimit,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        await fetchApiKeys();
+        showToast(`Limit & masa aktif untuk "${k.name}" berhasil diperbarui!`, 'success');
+      } else {
+        playSound('error');
+        showToast(data.error || 'Gagal menyimpan limit API Key', 'error');
+      }
+    } catch {
+      playSound('error');
+      showToast('Koneksi gagal saat menyimpan limit API Key', 'error');
+    } finally {
+      setSavingLimitKeyId(null);
     }
   };
 
@@ -2468,7 +2601,9 @@ if (!empty($otpData['found'])) {
       items: [
         { id: 'dashboard', label: 'Ringkasan Sistem', icon: Server, badge: 'KPI' },
         { id: 'domains', label: 'Kelola Domain', icon: Globe, count: domains.length },
+        { id: 'cfworker', label: 'Cloudflare Email Worker', icon: Code2, badge: 'CF' },
         { id: 'apikeys', label: 'Multi-API Key & 1-Bot', icon: Key, count: apiKeys.length },
+        { id: 'keylimits', label: 'Limit & Masa Aktif Key', icon: Timer, badge: 'QUOTA' },
         { id: 'endpoints', label: 'Dokumentasi REST API', icon: Code2, badge: '9 API' },
         { id: 'telegram', label: 'Bot Telegram & Tester', icon: Bot, badge: telegramEnabled ? 'ON' : 'OFF' },
       ],
@@ -2509,8 +2644,11 @@ if (!empty($otpData['found'])) {
     if (upper.includes('API')) {
       return 'bg-[#0055ff] text-white';
     }
-    if (upper.includes('JAM')) {
+    if (upper.includes('JAM') || upper === 'CF') {
       return 'bg-[#f97316] text-white';
+    }
+    if (upper === 'QUOTA') {
+      return 'bg-[#7c3aed] text-white';
     }
     return 'bg-white dark:bg-zinc-900 text-black dark:text-white';
   };
@@ -5186,6 +5324,353 @@ if (!empty($otpData['found'])) {
               </div>
             )}
 
+            {/* 3B. LIMIT KUOTA & MASA AKTIF API KEY (MENU TERPISAH) */}
+            {activeSection === 'keylimits' && (
+              <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] space-y-5 w-full max-w-full overflow-hidden min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b-2 border-dashed border-[var(--border-color)]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[#7c3aed] border-2 border-[var(--border-color)] flex items-center justify-center text-white shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
+                      <Timer className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-heading font-black text-base xs:text-lg sm:text-xl uppercase tracking-tight text-[var(--text-main)]">
+                        LIMIT KUOTA HARIAN &amp; MASA AKTIF API KEY
+                      </h3>
+                      <p className="text-[11px] xs:text-xs font-mono-custom text-[var(--text-muted)]">
+                        Atur tanggal kedaluwarsa (expired) dan batas maksimum request per 24 jam secara terpisah per API Key.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchApiKeys()}
+                    className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 px-3 py-1.5 text-[10px] font-black flex items-center gap-1.5 shadow-[1.5px_1.5px_0px_var(--shadow-color)] self-start sm:self-auto cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingKeys ? 'animate-spin' : ''}`} />
+                    <span>REFRESH DATA KEY</span>
+                  </button>
+                </div>
+
+                {apiKeys.length === 0 ? (
+                  <div className="p-6 text-center border-2 border-dashed border-[var(--border-color)] text-xs font-mono-custom text-[var(--text-muted)]">
+                    Belum ada API Key terdaftar. Buat key baru di menu <strong>Multi-API Key &amp; 1-Bot</strong>.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {apiKeys.map((k) => {
+                      const draft = getKeyLimitDraft(k);
+                      const isExpired = Boolean(k.expiresAt && new Date(k.expiresAt).getTime() <= Date.now());
+                      const used24h = Number(k.usedLast24h ?? 0);
+                      const hasDailyLimit = typeof k.dailyLimit === 'number' && k.dailyLimit > 0;
+                      const isQuotaFull = Boolean(hasDailyLimit && used24h >= (k.dailyLimit || 0));
+                      const usagePct = hasDailyLimit
+                        ? Math.min(100, Math.round((used24h / Math.max(1, k.dailyLimit || 1)) * 100))
+                        : 0;
+                      const isSavingThis = savingLimitKeyId === k.id;
+
+                      return (
+                        <div
+                          key={k.id}
+                          className={`p-3.5 sm:p-4 border-[2px] border-[var(--border-color)] shadow-[2.5px_2.5px_0px_var(--shadow-color)] space-y-3 ${
+                            isExpired || isQuotaFull
+                              ? 'bg-rose-50/70 dark:bg-rose-950/25'
+                              : 'bg-[#f8fbff] dark:bg-zinc-900'
+                          }`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-dashed border-[var(--border-color)]">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-heading font-black text-sm uppercase text-[var(--text-main)]">
+                                  {k.name}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.2 text-[9px] font-mono-custom font-black border border-black uppercase ${
+                                    !k.isActive
+                                      ? 'bg-zinc-500 text-white'
+                                      : isExpired
+                                      ? 'bg-[var(--color-red)] text-white'
+                                      : isQuotaFull
+                                      ? 'bg-[var(--color-orange)] text-white'
+                                      : 'bg-[var(--color-green)] text-white'
+                                  }`}
+                                >
+                                  {!k.isActive
+                                    ? 'DIJEDA'
+                                    : isExpired
+                                    ? 'EXPIRED'
+                                    : isQuotaFull
+                                    ? 'KUOTA HABIS'
+                                    : 'AKTIF'}
+                                </span>
+                                <code className="text-[10px] font-mono-custom text-[var(--color-blue)]">
+                                  {k.key.slice(0, 14)}...{k.key.slice(-4)}
+                                </code>
+                              </div>
+                            </div>
+
+                            <div className="text-[10px] font-mono-custom text-[var(--text-muted)] flex-shrink-0">
+                              Pakai 24j:{' '}
+                              <strong className="text-[var(--text-main)]">
+                                {used24h} / {hasDailyLimit ? `${k.dailyLimit} req` : '∞ Unlimited'}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {hasDailyLimit && (
+                            <div className="space-y-1">
+                              <div className="w-full h-2.5 bg-white dark:bg-zinc-950 border border-[var(--border-color)] overflow-hidden">
+                                <div
+                                  style={{ width: `${usagePct}%` }}
+                                  className={`h-full transition-all ${
+                                    usagePct >= 100
+                                      ? 'bg-[var(--color-red)]'
+                                      : usagePct >= 75
+                                      ? 'bg-[var(--color-orange)]'
+                                      : 'bg-[var(--color-green)]'
+                                  }`}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono-custom">
+                            {/* Expiry Date */}
+                            <div className="space-y-1.5">
+                              <label className="block text-[10px] font-black uppercase text-[var(--text-main)]">
+                                Tanggal Kedaluwarsa (Expired At):
+                              </label>
+                              <input
+                                type="datetime-local"
+                                value={draft.expiresAt}
+                                onChange={(e) => setKeyLimitDraftField(k, 'expiresAt', e.target.value)}
+                                className="brutal-input w-full px-2.5 py-1.5 text-xs font-bold"
+                              />
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {[
+                                  { label: '+1 Hari', days: 1 },
+                                  { label: '+7 Hari', days: 7 },
+                                  { label: '+30 Hari', days: 30 },
+                                ].map((preset) => (
+                                  <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => {
+                                      const target = new Date(Date.now() + preset.days * 24 * 60 * 60 * 1000);
+                                      setKeyLimitDraftField(k, 'expiresAt', toDatetimeLocalValue(target.toISOString()));
+                                    }}
+                                    className="px-2 py-0.5 text-[9.5px] font-bold border border-[var(--border-color)] bg-white dark:bg-zinc-800 hover:bg-amber-100 dark:hover:bg-zinc-700 cursor-pointer"
+                                  >
+                                    {preset.label}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => setKeyLimitDraftField(k, 'expiresAt', '')}
+                                  className="px-2 py-0.5 text-[9.5px] font-bold border border-[var(--border-color)] bg-zinc-200 dark:bg-zinc-700 cursor-pointer"
+                                >
+                                  Tanpa Batas
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Daily Limit */}
+                            <div className="space-y-1.5">
+                              <label className="block text-[10px] font-black uppercase text-[var(--text-main)]">
+                                Batas Request per 24 Jam (Kosong/0 = Unlimited):
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={draft.dailyLimit}
+                                onChange={(e) => setKeyLimitDraftField(k, 'dailyLimit', e.target.value)}
+                                placeholder="Unlimited (mis. 500)"
+                                className="brutal-input w-full px-2.5 py-1.5 text-xs font-bold"
+                              />
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {['100', '500', '2000'].map((q) => (
+                                  <button
+                                    key={q}
+                                    type="button"
+                                    onClick={() => setKeyLimitDraftField(k, 'dailyLimit', q)}
+                                    className="px-2 py-0.5 text-[9.5px] font-bold border border-[var(--border-color)] bg-white dark:bg-zinc-800 hover:bg-sky-100 dark:hover:bg-zinc-700 cursor-pointer"
+                                  >
+                                    {q}/hari
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => setKeyLimitDraftField(k, 'dailyLimit', '')}
+                                  className="px-2 py-0.5 text-[9.5px] font-bold border border-[var(--border-color)] bg-zinc-200 dark:bg-zinc-700 cursor-pointer"
+                                >
+                                  Unlimited
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                            <span className="text-[10px] font-mono-custom text-[var(--text-muted)]">
+                              Saat ini:{' '}
+                              <strong>
+                                {k.expiresAt
+                                  ? `Exp ${new Date(k.expiresAt).toLocaleString('id-ID', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}`
+                                  : 'Masa aktif selamanya'}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isSavingThis}
+                              onClick={() => handleSaveKeyLimits(k)}
+                              className="brutal-btn bg-[#7c3aed] hover:bg-violet-700 text-white px-3.5 py-1.5 text-[10px] font-black flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] cursor-pointer"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>{isSavingThis ? 'MENYIMPAN...' : 'SIMPAN LIMIT KEY'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3C. CLOUDFLARE EMAIL WORKER GENERATOR (MENU TERPISAH) */}
+            {activeSection === 'cfworker' && (
+              <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] space-y-4 w-full max-w-full overflow-hidden min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b-2 border-dashed border-[var(--border-color)]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[var(--color-orange)] border-2 border-[var(--border-color)] flex items-center justify-center text-white shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
+                      <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-heading font-black text-base xs:text-lg sm:text-xl uppercase tracking-tight text-[var(--text-main)]">
+                        CLOUDFLARE EMAIL WORKER (SCRIPT GENERATOR)
+                      </h3>
+                      <p className="text-[11px] xs:text-xs font-mono-custom text-[var(--text-muted)]">
+                        Template kode siap salin untuk Cloudflare Email Worker agar semua email masuk langsung diteruskan ke server Anda.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono-custom font-black px-2.5 py-1 bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 border-2 border-[var(--border-color)] self-start sm:self-auto">
+                    WEBHOOK TARGET: {origin}/api/webhook/email
+                  </span>
+                </div>
+
+                {(() => {
+                  const secretPreview = cfWorkerSecretInput.trim() || 'GANTI_DENGAN_WEBHOOK_SECRET_ENV_ANDA';
+                  const workerScript = `// Cloudflare Email Worker -> HeyFlatimo Temp Mail
+// Dependency opsional di Worker (npm install postal-mime) atau fallback raw parser built-in
+
+export default {
+  async email(message, env, ctx) {
+    const endpoint = "${origin}/api/webhook/email";
+    const webhookSecret = env.WEBHOOK_SECRET || "${secretPreview}";
+
+    const rawText = await new Response(message.raw).text();
+    const subject = message.headers.get("subject") || "(Tanpa Subjek)";
+    const fromHeader = message.headers.get("from") || message.from;
+
+    // Ekstraksi sederhana isi email jika belum memakai postal-mime
+    const bodySplitIdx = rawText.search(/\\r?\\n\\r?\\n/);
+    const rawBody = bodySplitIdx !== -1 ? rawText.slice(bodySplitIdx).trim() : rawText;
+
+    const payload = {
+      to: message.to,
+      from: fromHeader,
+      senderAddress: message.from,
+      subject,
+      text: rawBody.replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim(),
+      html: rawBody.includes("<html") || rawBody.includes("<body") ? rawBody : undefined,
+      rawSize: message.rawSize || rawText.length,
+    };
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-webhook-secret": webhookSecret,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Webhook HeyFlatimo gagal:", res.status, errText);
+    }
+  },
+};`;
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="p-3 bg-[#f8fbff] dark:bg-zinc-950 border-[2px] border-[var(--border-color)] space-y-2.5 text-xs font-mono-custom">
+                        <label className="block text-[10px] font-black uppercase text-[var(--text-main)]">
+                          Isi Pratinjau WEBHOOK_SECRET (Opsional — untuk dimasukkan ke script di bawah):
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={cfWorkerSecretInput}
+                            onChange={(e) => setCfWorkerSecretInput(e.target.value)}
+                            placeholder="Kosongkan jika menggunakan env.WEBHOOK_SECRET di Cloudflare"
+                            className="brutal-input flex-1 px-3 py-2 text-xs font-bold"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await copyToClipboard(workerScript);
+                              if (ok) {
+                                playSound('success');
+                                setCopiedCfWorkerScript(true);
+                                showToast('Script Cloudflare Email Worker berhasil disalin!', 'success');
+                                setTimeout(() => setCopiedCfWorkerScript(false), 2000);
+                              }
+                            }}
+                            className="brutal-btn bg-[var(--color-orange)] hover:bg-orange-600 text-white px-4 py-2 text-xs font-black flex items-center justify-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] cursor-pointer flex-shrink-0"
+                          >
+                            {copiedCfWorkerScript ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                            <span>{copiedCfWorkerScript ? 'TERSALIN!' : 'SALIN SCRIPT WORKER'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] font-mono-custom">
+                        <div className="p-3 bg-white dark:bg-zinc-900 border-[2px] border-[var(--border-color)] space-y-1">
+                          <div className="font-black text-[var(--text-main)] uppercase">Langkah 1 &amp; 2 di Cloudflare</div>
+                          <p className="text-[var(--text-muted)] leading-relaxed">
+                            1. Buka domain Anda di Cloudflare → <strong>Email → Email Routing → Email Workers</strong>.<br />
+                            2. Buat Worker baru, tempel script di bawah, lalu atur secret env <code>WEBHOOK_SECRET</code> (harus sama dengan Vercel env Anda).
+                          </p>
+                        </div>
+                        <div className="p-3 bg-white dark:bg-zinc-900 border-[2px] border-[var(--border-color)] space-y-1">
+                          <div className="font-black text-[var(--text-main)] uppercase">Langkah 3 &amp; 4 Catch-All</div>
+                          <p className="text-[var(--text-muted)] leading-relaxed">
+                            3. Masuk ke <strong>Routing Rules → Catch-All Address</strong> → Edit → pilih Action <strong>Send to a Worker</strong>.<br />
+                            4. Pastikan status Catch-All <strong>Active</strong> dan MX domain valid di menu <strong>Kelola Domain</strong>.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] font-mono-custom font-black uppercase text-[var(--text-muted)] block mb-1.5">
+                          Kode Script Worker (Siap Deploy di Cloudflare):
+                        </span>
+                        <pre className="w-full max-w-full p-3 sm:p-4 bg-zinc-950 text-emerald-300 text-[10px] sm:text-[11px] overflow-x-auto border-[2px] border-[var(--border-color)] font-mono whitespace-pre">
+                          {workerScript}
+                        </pre>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
             {/* 4. DOKUMENTASI REST API INTERAKTIF (PLAYABLE) */}
             {activeSection === 'endpoints' && (
               <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] space-y-4 w-full max-w-full overflow-x-clip min-w-0">
@@ -5851,12 +6336,82 @@ if (!empty($otpData['found'])) {
                         type="text"
                         value={telegramAdminIdInput}
                         onChange={(e) => setTelegramAdminIdInput(e.target.value)}
-                        placeholder="Contoh: 123456789 (Hanya ID ini yang dapat mengontrol bot jika diisi)"
+                        placeholder="Contoh: 123456789 (Boleh dikosongkan dulu jika belum diisi)"
                         className="brutal-input w-full px-3 py-2 text-xs sm:text-sm font-mono-custom font-bold"
                       />
                       <p className="text-[10px] font-mono-custom text-[var(--text-muted)] mt-1">
-                        Jika diisi, bot hanya akan merespon perintah dari ID Telegram admin ini. Jika dikosongkan, bot dapat diakses oleh publik.
+                        Jika diisi, bot admin + alert keamanan otomatis dikirim ke ID Telegram ini. Jika masih kosong, alert otomatis standby sampai ID Admin diisi.
                       </p>
+                    </div>
+
+                    {/* Alert Otomatis ke Telegram Admin */}
+                    <div className="p-3 bg-[#f8fbff] dark:bg-zinc-950 border-[2px] border-[var(--border-color)] space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-dashed border-[var(--border-color)]">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                            ALERT OTOMATIS KE TELEGRAM ADMIN
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 text-[9px] font-mono-custom font-black border border-black uppercase ${
+                              telegramAdminIdInput.trim()
+                                ? 'bg-[var(--color-green)] text-white'
+                                : 'bg-[var(--color-yellow)] text-black'
+                            }`}
+                          >
+                            {telegramAdminIdInput.trim()
+                              ? `SIAP KIRIM (${telegramAdminIdInput.trim()})`
+                              : 'MENUNGGU ID ADMIN DIISI'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isTestingTelegramAlert}
+                          onClick={handleTestTelegramAlert}
+                          className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 px-2.5 py-1 text-[10px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer self-start sm:self-auto"
+                        >
+                          <Zap className="w-3 h-3 text-[var(--color-orange)]" />
+                          <span>{isTestingTelegramAlert ? 'MENGIRIM...' : 'TES KIRIM ALERT'}</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono-custom">
+                        <label className="flex items-center gap-2 p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={telegramAlertLoginLock}
+                            onChange={(e) => setTelegramAlertLoginLock(e.target.checked)}
+                            className="w-4 h-4 accent-[#229ED9]"
+                          />
+                          <span className="text-[11px] font-bold">
+                            Alert saat ada IP terkunci brute-force login Admin
+                          </span>
+                        </label>
+
+                        <div className="flex items-center justify-between gap-2 p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)]">
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={telegramAlertDbHigh}
+                              onChange={(e) => setTelegramAlertDbHigh(e.target.checked)}
+                              className="w-4 h-4 accent-[#229ED9]"
+                            />
+                            <span className="text-[11px] font-bold">Alert Kapasitas MongoDB &ge;</span>
+                          </label>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={50}
+                              max={98}
+                              value={telegramAlertDbThreshold}
+                              onChange={(e) =>
+                                setTelegramAlertDbThreshold(Math.min(98, Math.max(50, Number(e.target.value) || 80)))
+                              }
+                              className="brutal-input w-14 px-1.5 py-0.5 text-xs font-black text-center"
+                            />
+                            <span className="text-[11px] font-black">%</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
                     {telegramTestResult && (

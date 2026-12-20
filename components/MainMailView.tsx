@@ -1050,6 +1050,31 @@ export default function MainMailView({
     }
   };
 
+  const handleMarkAllRead = async () => {
+    if (!currentEmail || messages.length === 0) return;
+    playSound('click');
+    setMessages((prev) => prev.map((m) => ({ ...m, isRead: true })));
+    setTabAlertTitle(null);
+    try {
+      const vipToken = typeof window !== 'undefined' ? sessionStorage.getItem('tmail_vip_token') || '' : '';
+      const accessToken = typeof window !== 'undefined' ? sessionStorage.getItem('tmail_access_token') || '' : '';
+      const headers: Record<string, string> = {};
+      if (vipToken) headers['x-vip-token'] = vipToken;
+      if (accessToken) headers['x-access-token'] = accessToken;
+
+      const res = await fetch(`/api/messages?email=${encodeURIComponent(currentEmail)}`, {
+        method: 'PATCH',
+        headers,
+      });
+      if (res.ok) {
+        playSound('success');
+        showToast('Semua pesan ditandai sudah dibaca!', 'success');
+      }
+    } catch {
+      showToast('Semua pesan ditandai terbaca secara lokal', 'info');
+    }
+  };
+
   const unreadCount = messages.filter((m) => !m.isRead).length;
   const effectiveCharactersEnabled = charactersEnabled && !hideCharactersLocally;
 
@@ -1177,6 +1202,8 @@ export default function MainMailView({
             }}
             onDeleteMessage={handleDeleteMessage}
             onClearAll={handleClearAll}
+            onMarkAllRead={handleMarkAllRead}
+            unreadCount={unreadCount}
             onCopySuccess={(msg) => {
               setTabAlertTitle(null);
               showToast(msg, 'success');
@@ -1213,6 +1240,8 @@ export default function MainMailView({
           isRefreshing={isRefreshing}
           onDeleteMessage={handleDeleteMessage}
           onClearAll={handleClearAll}
+          onMarkAllRead={handleMarkAllRead}
+          unreadCount={unreadCount}
           onCopyText={handleCopyText}
           onCopySuccess={(msg) => showToast(msg, 'success')}
           isDark={isDark}
