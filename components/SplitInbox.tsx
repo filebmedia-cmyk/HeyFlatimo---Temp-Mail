@@ -19,6 +19,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import MessageReader, { EmailMessage } from './MessageReader';
+import SenderAvatar from './SenderAvatar';
 import { formatDateWIB, formatTimeAgo } from '@/lib/formatters';
 
 interface SplitInboxProps {
@@ -276,44 +277,54 @@ export default function SplitInbox({
                         : 'bg-white dark:bg-zinc-900 hover:bg-[#f1f5f9] dark:hover:bg-zinc-800 text-[var(--text-main)]'
                     }`}
                   >
-                    <div className="flex justify-between items-start mb-1 gap-2">
-                      <span
-                        className={`font-black font-mono-custom text-xs truncate ${
-                          isSelected
-                            ? 'text-[var(--color-yellow)]'
-                            : 'text-[var(--color-blue)]'
-                        }`}
-                      >
-                        {msg.sender}
-                      </span>
-                      <span
-                        className={`text-[9px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] flex-shrink-0 ${
-                          isSelected
-                            ? 'bg-[var(--color-yellow)] text-black'
-                            : 'bg-[#f1f5f9] dark:bg-zinc-800 text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {formatTimeAgo(msg.createdAt)}
-                      </span>
-                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <SenderAvatar
+                        sender={msg.sender}
+                        senderAddress={msg.senderAddress}
+                        senderName={msg.senderName}
+                        size="sm"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between items-start mb-1 gap-2">
+                          <span
+                            className={`font-black font-mono-custom text-xs truncate ${
+                              isSelected
+                                ? 'text-[var(--color-yellow)]'
+                                : 'text-[var(--color-blue)]'
+                            }`}
+                          >
+                            {msg.sender}
+                          </span>
+                          <span
+                            className={`text-[9px] font-mono-custom font-black px-1.5 py-0.2 border border-[var(--border-color)] flex-shrink-0 ${
+                              isSelected
+                                ? 'bg-[var(--color-yellow)] text-black'
+                                : 'bg-[#f1f5f9] dark:bg-zinc-800 text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {formatTimeAgo(msg.createdAt)}
+                          </span>
+                        </div>
 
-                    <div
-                      className={`font-heading font-black text-xs sm:text-sm truncate uppercase ${
-                        isSelected ? 'text-white' : 'text-[var(--text-main)]'
-                      }`}
-                    >
-                      {msg.subject || '(Tanpa Subjek)'}
-                    </div>
+                        <div
+                          className={`font-heading font-black text-xs sm:text-sm truncate uppercase ${
+                            isSelected ? 'text-white' : 'text-[var(--text-main)]'
+                          }`}
+                        >
+                          {msg.subject || '(Tanpa Subjek)'}
+                        </div>
 
-                    <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-dashed border-current/20 text-[9px] font-mono-custom">
-                      <span className="opacity-90 truncate font-bold">
-                        {formatDateWIB(msg.createdAt)}
-                      </span>
-                      {!msg.isRead && !isSelected && (
-                        <span className="bg-[var(--color-yellow)] text-black px-1.5 py-0.2 border border-[var(--border-color)] font-black uppercase">
-                          NEW
-                        </span>
-                      )}
+                        <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-dashed border-current/20 text-[9px] font-mono-custom">
+                          <span className="opacity-90 truncate font-bold">
+                            {formatDateWIB(msg.createdAt)}
+                          </span>
+                          {!msg.isRead && !isSelected && (
+                            <span className="bg-[var(--color-yellow)] text-black px-1.5 py-0.2 border border-[var(--border-color)] font-black uppercase">
+                              NEW
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 );

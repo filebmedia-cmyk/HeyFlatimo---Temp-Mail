@@ -22,6 +22,7 @@ import {
   Paperclip,
 } from 'lucide-react';
 import { EmailMessage } from './MessageReader';
+import SenderAvatar from './SenderAvatar';
 import { formatEmailBody, formatDateWIB, formatTimeAgo } from '@/lib/formatters';
 import { extractOtp, extractLinks } from '@/lib/otpParser';
 import { playSound } from '@/lib/sound';
@@ -270,12 +271,19 @@ export default function MessageList({
                     {/* Summary Details */}
                     <div
                       onClick={() => toggleExpand(msg.id)}
-                      className="cursor-pointer flex-1 min-w-0"
+                      className="cursor-pointer flex-1 min-w-0 flex items-start gap-2.5 sm:gap-3"
                     >
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className="font-heading font-black text-xs sm:text-sm text-[var(--color-blue)] truncate max-w-[200px] sm:max-w-none uppercase">
-                          {msg.sender}
-                        </span>
+                      <SenderAvatar
+                        sender={msg.sender}
+                        senderAddress={msg.senderAddress}
+                        senderName={msg.senderName}
+                        size="md"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className="font-heading font-black text-xs sm:text-sm text-[var(--color-blue)] truncate max-w-[180px] sm:max-w-none uppercase">
+                            {msg.sender}
+                          </span>
                         <span className="text-[10px] font-mono-custom bg-[var(--color-yellow)] text-black px-1.5 py-0.2 border border-[var(--border-color)] font-bold">
                           {formatTimeAgo(msg.createdAt)}
                         </span>
@@ -333,6 +341,7 @@ export default function MessageList({
                             <span>{msg.attachments.length} LAMPIRAN</span>
                           </span>
                         )}
+                        </div>
                       </div>
                     </div>
 

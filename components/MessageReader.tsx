@@ -29,6 +29,7 @@ import { formatEmailBody, formatDateWIB, escapeHtml } from '@/lib/formatters';
 import { extractOtp, extractLinks } from '@/lib/otpParser';
 import { playSound } from '@/lib/sound';
 import { copyToClipboard } from '@/lib/clipboard';
+import SenderAvatar from './SenderAvatar';
 
 export interface EmailMessage {
   id: string;
@@ -206,8 +207,13 @@ export default function MessageReader({
 
         {/* Sender & Date Info */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pt-1.5 sm:pt-2 border-t-[1.5px] sm:border-t-[2px] border-dashed border-[var(--border-color)] text-[10px] xs:text-[11px] sm:text-xs font-mono-custom">
-          <div className="flex items-center gap-1.5 text-[var(--text-main)] min-w-0">
-            <User className="w-3 h-3 xs:w-3.5 xs:h-3.5 sm:w-4 sm:h-4 text-[var(--color-blue)] flex-shrink-0" />
+          <div className="flex items-center gap-2 text-[var(--text-main)] min-w-0">
+            <SenderAvatar
+              sender={message.sender}
+              senderAddress={message.senderAddress}
+              senderName={message.senderName}
+              size="sm"
+            />
             <span className="font-black truncate max-w-[180px] xs:max-w-[260px] sm:max-w-none">
               DARI: {message.sender}
             </span>
