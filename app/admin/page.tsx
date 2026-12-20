@@ -95,11 +95,35 @@ export interface BotLogItem {
   createdAt: string;
 }
 
+export interface HourlyTrafficBucket {
+  hourLabel: string;
+  apiHits: number;
+  emailsIn: number;
+  blocked: number;
+}
+
 export interface BotLogStats {
   totalHits24h: number;
   otpSuccess24h: number;
   linkSuccess24h: number;
   blockedOrError24h: number;
+  hourlyTraffic?: HourlyTrafficBucket[];
+}
+
+export interface AdminLoginAuditEntry {
+  id: string;
+  timestamp: string;
+  ip: string;
+  username: string;
+  status: 'success' | 'wrong_password' | 'turnstile_failed' | 'locked';
+  detail: string;
+}
+
+export interface LockedLoginIpEntry {
+  ip: string;
+  count: number;
+  lockedUntil: string | null;
+  remainingMs: number;
 }
 
 export interface SystemHealthData {
@@ -239,12 +263,48 @@ export default function AdminPage() {
   const [isDeletingKey, setIsDeletingKey] = useState(false);
   const [keyNotice, setKeyNotice] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
-  // Private REST API & Webhook Docs State
+  // Private REST API & Webhook Docs State (Playable Runner)
   const [expandedEndpoints, setExpandedEndpoints] = useState<Set<string>>(
     new Set(['generate', 'otp', 'links', 'inbox'])
   );
   const [copiedEndpointId, setCopiedEndpointId] = useState<string | null>(null);
   const [copiedCurlId, setCopiedCurlId] = useState<string | null>(null);
+  const [playApiKeyChoice, setPlayApiKeyChoice] = useState<string>('');
+  const [endpointPlayParams, setEndpointPlayParams] = useState<Record<string, Record<string, string>>>({
+    generate: { prefix: '', domain: '' },
+    inbox: { email: '' },
+    otp: { email: '' },
+    links: { email: '' },
+    message_detail: { id: '' },
+    domains: {},
+    stats: {},
+    webhook_email: {
+      to: '',
+      from: 'tester@heyflatimo.local',
+      subject: 'Kode Verifikasi Anda: 849201',
+      text: 'Gunakan kode OTP 849201 atau klik https://example.com/verify?token=test123',
+      secret: '',
+    },
+    webhook_telegram: {
+      chatId: '',
+      text: '/start',
+    },
+  });
+  const [endpointRunningId, setEndpointRunningId] = useState<string | null>(null);
+  const [endpointPlayResults, setEndpointPlayResults] = useState<
+    Record<
+      string,
+      {
+        statusCode: number;
+        ok: boolean;
+        latencyMs: number;
+        requestUrl: string;
+        body: any;
+        executedAt: string;
+      }
+    >
+  >({});
+  const [copiedPlayJsonId, setCopiedPlayJsonId] = useState<string | null>(null);
 
   const toggleEndpointExpand = (id: string) => {
     playSound('click');
@@ -366,6 +426,21 @@ export default function AdminPage() {
   const [turnstileSecretKeyInput, setTurnstileSecretKeyInput] = useState('');
   const [turnstileHasSecret, setTurnstileHasSecret] = useState(false);
   const [isSavingTurnstile, setIsSavingTurnstile] = useState(false);
+
+  // Mode Maintenance Web State
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+  const [maintenanceTitleInput, setMaintenanceTitleInput] = useState('SISTEM SEDANG PEMELIHARAAN');
+  const [maintenanceMessageInput, setMaintenanceMessageInput] = useState(
+    'Layanan temporary email sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.'
+  );
+  const [isSavingMaintenance, setIsSavingMaintenance] = useState(false);
+  const [showMaintenanceEditor, setShowMaintenanceEditor] = useState(false);
+
+  // Riwayat Login Admin & Anti-Lockout State
+  const [loginHistory, setLoginHistory] = useState<AdminLoginAuditEntry[]>([]);
+  const [lockedLoginIps, setLockedLoginIps] = useState<LockedLoginIpEntry[]>([]);
+  const [isLoadingSecurity, setIsLoadingSecurity] = useState(false);
+  const [isClearingLocks, setIsClearingLocks] = useState(false);
 
   // Access Gate State
   const [accessEnabled, setAccessEnabled] = useState(false);
@@ -681,6 +756,7 @@ export default function AdminPage() {
         fetchStats(activeApiKey);
         fetchBotLogs(basicAuth, sessionTok);
         fetchSystemHealth(basicAuth, sessionTok);
+        fetchAdminSecurity(basicAuth, sessionTok);
       } else {
         playSound('error');
         resetTurnstileWidget();
@@ -1190,6 +1266,11 @@ export default function AdminPage() {
           setTurnstileHasSecret(Boolean(data.turnstile.hasSecretKey));
           setTurnstileSecretKeyInput('');
         }
+        if (data.maintenance) {
+          setMaintenanceEnabled(Boolean(data.maintenance.enabled));
+          if (data.maintenance.title) setMaintenanceTitleInput(data.maintenance.title);
+          if (data.maintenance.message) setMaintenanceMessageInput(data.maintenance.message);
+        }
         setSavedSettingsSnapshot({
           access: {
             enabled: nextAccess.enabled,
@@ -1311,6 +1392,287 @@ export default function AdminPage() {
       showToast('Koneksi gagal saat menyimpan Cloudflare Turnstile', 'error');
     } finally {
       setIsSavingTurnstile(false);
+    }
+  };
+
+  const handleSaveMaintenance = async (enabledOverride?: boolean, e?: React.FormEvent) => {
+    e?.preventDefault();
+    const targetEnabled = enabledOverride !== undefined ? enabledOverride : maintenanceEnabled;
+    setIsSavingMaintenance(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({
+          maintenance: {
+            enabled: targetEnabled,
+            title: maintenanceTitleInput.trim() || 'SISTEM SEDANG PEMELIHARAAN',
+            message:
+              maintenanceMessageInput.trim() ||
+              'Layanan temporary email sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        if (data.maintenance) {
+          setMaintenanceEnabled(Boolean(data.maintenance.enabled));
+          setMaintenanceTitleInput(data.maintenance.title || 'SISTEM SEDANG PEMELIHARAAN');
+          setMaintenanceMessageInput(
+            data.maintenance.message ||
+              'Layanan temporary email sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.'
+          );
+        } else {
+          setMaintenanceEnabled(targetEnabled);
+        }
+        showToast(
+          targetEnabled
+            ? 'Mode Maintenance AKTIF — Halaman publik sekarang menampilkan info pemeliharaan.'
+            : 'Mode Maintenance NONAKTIF — Halaman publik kembali normal!',
+          'success'
+        );
+      } else {
+        playSound('error');
+        showToast(data.error || 'Gagal menyimpan status Maintenance Mode', 'error');
+      }
+    } catch {
+      playSound('error');
+      showToast('Koneksi gagal saat menyimpan Maintenance Mode', 'error');
+    } finally {
+      setIsSavingMaintenance(false);
+    }
+  };
+
+  const fetchAdminSecurity = async (authOverride?: string, tokenOverride?: string) => {
+    setIsLoadingSecurity(true);
+    try {
+      const res = await fetch('/api/admin/security', {
+        headers: getAdminHeaders(authOverride, tokenOverride),
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setLoginHistory(Array.isArray(data.loginHistory) ? data.loginHistory : []);
+        setLockedLoginIps(Array.isArray(data.lockedIps) ? data.lockedIps : []);
+      }
+    } catch (err) {
+      console.error('Error fetching admin security audit:', err);
+    } finally {
+      setIsLoadingSecurity(false);
+    }
+  };
+
+  const handleClearLoginLocks = async (ip?: string) => {
+    setIsClearingLocks(true);
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({ action: 'clear_locks', ip }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        setLockedLoginIps(Array.isArray(data.lockedIps) ? data.lockedIps : []);
+        showToast(data.message || 'Lockout login berhasil dibersihkan!', 'success');
+      } else {
+        playSound('error');
+        showToast(data.error || 'Gagal membuka kunci IP', 'error');
+      }
+    } catch {
+      playSound('error');
+      showToast('Gagal menghubungi server security', 'error');
+    } finally {
+      setIsClearingLocks(false);
+    }
+  };
+
+  const handleClearLoginHistory = async () => {
+    try {
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({ action: 'clear_history' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        playSound('success');
+        setLoginHistory([]);
+        showToast('Riwayat login admin berhasil dibersihkan.', 'success');
+      }
+    } catch {
+      playSound('error');
+      showToast('Gagal menghapus riwayat login', 'error');
+    }
+  };
+
+  const updateEndpointParam = (endpointId: string, field: string, value: string) => {
+    setEndpointPlayParams((prev) => ({
+      ...prev,
+      [endpointId]: {
+        ...(prev[endpointId] || {}),
+        [field]: value,
+      },
+    }));
+  };
+
+  const handlePlayEndpoint = async (endpointId: string) => {
+    playSound('click');
+    const activePlayKey = (playApiKeyChoice || safeKey || '').trim();
+    const params = endpointPlayParams[endpointId] || {};
+    const isAdminEndpointTest = endpointId.startsWith('webhook_');
+    const headers: Record<string, string> = {};
+    if (!isAdminEndpointTest && activePlayKey) {
+      headers['x-api-key'] = activePlayKey;
+    }
+
+    let requestUrl = '';
+    let fetchInit: RequestInit = { method: 'GET', headers };
+
+    if (endpointId === 'generate') {
+      const q = new URLSearchParams();
+      if (params.prefix?.trim()) q.set('prefix', params.prefix.trim());
+      if (params.domain?.trim()) q.set('domain', params.domain.trim());
+      requestUrl = `/api/v1/generate${q.toString() ? `?${q.toString()}` : ''}`;
+    } else if (endpointId === 'inbox') {
+      const emailVal = (params.email || '').trim();
+      requestUrl = `/api/v1/inbox${emailVal ? `?email=${encodeURIComponent(emailVal)}` : ''}`;
+    } else if (endpointId === 'otp') {
+      const emailVal = (params.email || '').trim();
+      requestUrl = `/api/v1/otp${emailVal ? `?email=${encodeURIComponent(emailVal)}` : ''}`;
+    } else if (endpointId === 'links') {
+      const emailVal = (params.email || '').trim();
+      requestUrl = `/api/v1/links${emailVal ? `?email=${encodeURIComponent(emailVal)}` : ''}`;
+    } else if (endpointId === 'message_detail') {
+      const idVal = (params.id || '').trim() || 'missing-id';
+      requestUrl = `/api/v1/messages/${encodeURIComponent(idVal)}`;
+    } else if (endpointId === 'domains') {
+      requestUrl = `/api/v1/domains`;
+    } else if (endpointId === 'stats') {
+      requestUrl = `/api/v1/stats`;
+    } else if (endpointId === 'webhook_email') {
+      requestUrl = `/api/webhook/email`;
+      headers['Content-Type'] = 'application/json';
+      if (params.secret?.trim()) {
+        headers['x-webhook-secret'] = params.secret.trim();
+      }
+      const fallbackDomain = domains[0]?.domain || 'example.com';
+      const fallbackTo =
+        params.to?.trim() ||
+        endpointPlayParams.inbox?.email?.trim() ||
+        `testplay@${fallbackDomain}`;
+      fetchInit = {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          to: fallbackTo,
+          from: params.from?.trim() || 'tester@heyflatimo.local',
+          subject: params.subject?.trim() || 'Test Webhook Email Masuk',
+          text: params.text || 'Kode verifikasi Anda adalah 849201.',
+        }),
+      };
+    } else if (endpointId === 'webhook_telegram') {
+      requestUrl = `/api/webhook/telegram`;
+      headers['Content-Type'] = 'application/json';
+      const numericChatId = Number(params.chatId) || 0;
+      fetchInit = {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          update_id: Date.now(),
+          message: {
+            message_id: Math.floor(Date.now() / 1000),
+            from: { id: numericChatId, is_bot: false, first_name: 'AdminTester' },
+            chat: { id: numericChatId, type: 'private' },
+            date: Math.floor(Date.now() / 1000),
+            text: params.text?.trim() || '/start',
+          },
+        }),
+      };
+    }
+
+    setExpandedEndpoints((prev) => {
+      const next = new Set(prev);
+      next.add(endpointId);
+      return next;
+    });
+
+    setEndpointRunningId(endpointId);
+    const startMs = performance.now();
+    try {
+      const res = await fetch(requestUrl, fetchInit);
+      const latencyMs = Math.max(1, Math.round(performance.now() - startMs));
+      let parsedBody: any = null;
+      const rawText = await res.text();
+      try {
+        parsedBody = JSON.parse(rawText);
+      } catch {
+        parsedBody = { raw: rawText };
+      }
+
+      setEndpointPlayResults((prev) => ({
+        ...prev,
+        [endpointId]: {
+          statusCode: res.status,
+          ok: res.ok,
+          latencyMs,
+          requestUrl: `${origin}${requestUrl}`,
+          body: parsedBody,
+          executedAt: new Date().toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }),
+        },
+      }));
+
+      // Auto-sync email & message ID to other playable cards so testing flow is seamless
+      if (res.ok && parsedBody?.email && typeof parsedBody.email === 'string') {
+        const genEmail = parsedBody.email;
+        setEndpointPlayParams((prev) => ({
+          ...prev,
+          inbox: { ...prev.inbox, email: genEmail },
+          otp: { ...prev.otp, email: genEmail },
+          links: { ...prev.links, email: genEmail },
+          webhook_email: { ...prev.webhook_email, to: prev.webhook_email?.to || genEmail },
+        }));
+      }
+      if (res.ok && Array.isArray(parsedBody?.messages) && parsedBody.messages[0]?.id) {
+        const firstMsgId = String(parsedBody.messages[0].id);
+        setEndpointPlayParams((prev) => ({
+          ...prev,
+          message_detail: { ...prev.message_detail, id: firstMsgId },
+        }));
+      }
+
+      if (res.ok) {
+        playSound('success');
+      } else {
+        playSound('error');
+      }
+    } catch (err: any) {
+      const latencyMs = Math.max(1, Math.round(performance.now() - startMs));
+      playSound('error');
+      setEndpointPlayResults((prev) => ({
+        ...prev,
+        [endpointId]: {
+          statusCode: 0,
+          ok: false,
+          latencyMs,
+          requestUrl: `${origin}${requestUrl}`,
+          body: { error: err?.message || 'Network failure saat memanggil endpoint' },
+          executedAt: new Date().toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }),
+        },
+      }));
+    } finally {
+      setEndpointRunningId(null);
     }
   };
 
@@ -2943,6 +3305,114 @@ if (!empty($otpData['found'])) {
                       </button>
                     </div>
                   </div>
+
+                  {/* Quick 1-Click Mode Maintenance Control */}
+                  <div className="border-t-2 border-dashed border-[var(--border-color)] mt-4 pt-4">
+                    <div
+                      className={`p-3 border-[2px] border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] transition-colors ${
+                        maintenanceEnabled
+                          ? 'bg-red-50 dark:bg-red-950/35'
+                          : 'bg-[#f8fbff] dark:bg-zinc-900'
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={`text-[9px] font-mono-custom font-black px-1.5 py-0.5 border border-[var(--border-color)] uppercase ${
+                                maintenanceEnabled
+                                  ? 'bg-[var(--color-red)] text-white animate-pulse'
+                                  : 'bg-[var(--color-green)] text-white'
+                              }`}
+                            >
+                              {maintenanceEnabled ? 'MAINTENANCE ON' : 'WEB PUBLIK NORMAL'}
+                            </span>
+                            <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                              MODE MAINTENANCE HALAMAN PUBLIK (1-KLIK)
+                            </span>
+                          </div>
+                          <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-1">
+                            Menampilkan layar pemeliharaan untuk pengunjung beranda web. Panel Admin, REST API &amp; Webhook Email tetap berjalan normal.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSound('click');
+                              setShowMaintenanceEditor((v) => !v);
+                            }}
+                            className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2.5 py-1.5 text-[10px] font-black uppercase shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                          >
+                            {showMaintenanceEditor ? 'TUTUP PESAN' : 'UBAH PESAN'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isSavingMaintenance}
+                            onClick={() => handleSaveMaintenance(!maintenanceEnabled)}
+                            className={`brutal-btn px-3 py-1.5 text-[10px] font-black uppercase flex items-center gap-1.5 shadow-[2px_2px_0px_var(--shadow-color)] cursor-pointer ${
+                              maintenanceEnabled
+                                ? 'bg-[var(--color-green)] text-white hover:bg-emerald-600'
+                                : 'bg-[var(--color-red)] text-white hover:bg-red-600'
+                            }`}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                            <span>
+                              {isSavingMaintenance
+                                ? 'MEMPROSES...'
+                                : maintenanceEnabled
+                                ? 'MATIKAN MAINTENANCE'
+                                : 'AKTIFKAN MAINTENANCE'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {showMaintenanceEditor && (
+                        <form
+                          onSubmit={(e) => handleSaveMaintenance(undefined, e)}
+                          className="mt-3 pt-3 border-t-2 border-dashed border-[var(--border-color)] space-y-2.5"
+                        >
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] font-mono-custom font-black uppercase mb-1">
+                                Judul Layar Maintenance:
+                              </label>
+                              <input
+                                type="text"
+                                value={maintenanceTitleInput}
+                                onChange={(e) => setMaintenanceTitleInput(e.target.value)}
+                                className="brutal-input w-full px-2.5 py-1.5 text-xs font-mono-custom font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-mono-custom font-black uppercase mb-1">
+                                Pesan Untuk Pengunjung:
+                              </label>
+                              <input
+                                type="text"
+                                value={maintenanceMessageInput}
+                                onChange={(e) => setMaintenanceMessageInput(e.target.value)}
+                                className="brutal-input w-full px-2.5 py-1.5 text-xs font-mono-custom font-bold"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              type="submit"
+                              disabled={isSavingMaintenance}
+                              className="brutal-btn bg-[var(--color-blue)] text-white px-3 py-1.5 text-[10px] font-black uppercase flex items-center gap-1.5 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>SIMPAN TEKS MAINTENANCE</span>
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 {/* MONITOR SERVER, RAM, CPU, KONEKSI & KAPASITAS MONGODB (10-SEGMENT HEALTH BAR) */}
@@ -3138,6 +3608,102 @@ if (!empty($otpData['found'])) {
                       })()}
                     </div>
                   )}
+                </div>
+
+                {/* GRAFIK BATANG MINI TRAFIK 24 JAM (WIB) */}
+                <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] w-full max-w-full overflow-hidden min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-dashed border-[var(--border-color)]">
+                    <div>
+                      <h3 className="font-heading font-black text-sm xs:text-base sm:text-lg uppercase tracking-tight text-[var(--text-main)]">
+                        GRAFIK TRAFIK 24 JAM TERAKHIR (WIB)
+                      </h3>
+                      <p className="text-[10px] xs:text-[11px] font-mono-custom text-[var(--text-muted)]">
+                        Distribusi per jam untuk Hit Bot API, Email Masuk, dan Request Terblokir / Error.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-[10px] font-mono-custom font-bold flex-wrap">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 bg-[var(--color-blue)] border border-black inline-block" />
+                        API Hits ({botLogStats.totalHits24h})
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 bg-[var(--color-green)] border border-black inline-block" />
+                        Email Masuk
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 bg-[var(--color-red)] border border-black inline-block" />
+                        Error ({botLogStats.blockedOrError24h})
+                      </span>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const buckets = botLogStats.hourlyTraffic && botLogStats.hourlyTraffic.length > 0
+                      ? botLogStats.hourlyTraffic
+                      : [];
+                    if (buckets.length === 0) {
+                      return (
+                        <div className="p-4 text-center text-[11px] font-mono-custom text-[var(--text-muted)] border-2 border-dashed border-[var(--border-color)]">
+                          Memuat grafik trafik 24 jam...
+                        </div>
+                      );
+                    }
+                    const peak = Math.max(
+                      1,
+                      ...buckets.map((b) => Math.max(b.apiHits, b.emailsIn, b.blocked))
+                    );
+                    const totalEmails24hChart = buckets.reduce((acc, b) => acc + b.emailsIn, 0);
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-[10px] font-mono-custom text-[var(--text-muted)]">
+                          <span>Puncak per jam: <strong className="text-[var(--text-main)]">{peak} req/msg</strong></span>
+                          <span>Total email masuk 24j: <strong className="text-[var(--color-green)]">{totalEmails24hChart} email</strong></span>
+                        </div>
+                        <div className="w-full overflow-x-auto pb-1">
+                          <div className="min-w-[560px] grid grid-cols-[repeat(24,minmax(0,1fr))] gap-1 items-end h-28 p-2 bg-[#f8fbff] dark:bg-zinc-950 border-[2px] border-[var(--border-color)]">
+                            {buckets.map((b, i) => {
+                              const hitH = b.apiHits > 0 ? Math.max(8, Math.round((b.apiHits / peak) * 100)) : 3;
+                              const mailH = b.emailsIn > 0 ? Math.max(8, Math.round((b.emailsIn / peak) * 100)) : 0;
+                              const errH = b.blocked > 0 ? Math.max(8, Math.round((b.blocked / peak) * 100)) : 0;
+                              return (
+                                <div
+                                  key={`${b.hourLabel}-${i}`}
+                                  title={`${b.hourLabel} WIB • API: ${b.apiHits} | Email Masuk: ${b.emailsIn} | Error/Blokir: ${b.blocked}`}
+                                  className="h-full flex flex-col justify-end items-center gap-0.5 group cursor-default"
+                                >
+                                  <div className="w-full flex-1 flex items-end justify-center gap-[1px]">
+                                    <div
+                                      style={{ height: `${hitH}%` }}
+                                      className={`w-1.5 sm:w-2 transition-all ${
+                                        b.apiHits > 0
+                                          ? 'bg-[var(--color-blue)] border border-black dark:border-sky-300'
+                                          : 'bg-zinc-300 dark:bg-zinc-800 opacity-40'
+                                      }`}
+                                    />
+                                    {mailH > 0 && (
+                                      <div
+                                        style={{ height: `${mailH}%` }}
+                                        className="w-1.5 sm:w-2 bg-[var(--color-green)] border border-black dark:border-emerald-300 transition-all"
+                                      />
+                                    )}
+                                    {errH > 0 && (
+                                      <div
+                                        style={{ height: `${errH}%` }}
+                                        className="w-1 bg-[var(--color-red)] border border-black transition-all"
+                                      />
+                                    )}
+                                  </div>
+                                  <span className="text-[8px] font-mono-custom font-bold text-[var(--text-muted)] group-hover:text-[var(--text-main)]">
+                                    {i % 3 === 0 || i === 23 ? b.hourLabel.slice(0, 2) : ''}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* HEYFLATIMO - TERMINAL (Mac Style 3 Color Dots + Glow & Animated Icons) */}
@@ -4600,7 +5166,7 @@ if (!empty($otpData['found'])) {
               </div>
             )}
 
-            {/* 4. DOKUMENTASI REST API */}
+            {/* 4. DOKUMENTASI REST API INTERAKTIF (PLAYABLE) */}
             {activeSection === 'endpoints' && (
               <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] space-y-4 w-full max-w-full overflow-hidden min-w-0">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b-2 border-dashed border-[var(--border-color)]">
@@ -4610,210 +5176,111 @@ if (!empty($otpData['found'])) {
                     </div>
                     <div>
                       <h3 className="font-heading font-black text-base xs:text-lg sm:text-xl uppercase tracking-tight text-[var(--text-main)]">
-                        DOKUMENTASI ENDPOINT & WEBHOOK (KHUSUS OWNER)
+                        DOKUMENTASI ENDPOINT &amp; WEBHOOK (PLAYABLE TESTER)
                       </h3>
                       <p className="text-[11px] xs:text-xs font-mono-custom text-[var(--text-muted)]">
-                        Spesifikasi teknis integrasi Bot & REST API private dengan otentikasi API Key terenkripsi.
+                        Spesifikasi teknis &amp; tombol PLAY langsung di tiap endpoint untuk menguji API Key dan melihat respon JSON nyata.
                       </p>
                     </div>
                   </div>
 
                   <div className="text-[10px] xs:text-xs font-mono-custom font-black px-3 py-1.5 bg-[#eff6ff] dark:bg-sky-950/60 text-[var(--color-blue)] dark:text-sky-300 border-2 border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] self-start md:self-auto flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>STATUS: 100% PRIVATE & TERPROTEKSI</span>
+                    <span>9 ENDPOINTS • PRIVATE &amp; INTERAKTIF</span>
                   </div>
                 </div>
 
-                {/* Private Security Banner */}
-                <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-[2px] border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] space-y-1.5">
-                  <div className="flex items-center gap-2 text-xs font-mono-custom font-black text-[var(--text-main)] uppercase">
-                    <Info className="w-4 h-4 text-[var(--color-blue)] flex-shrink-0" />
-                    <span>KEBIJAKAN AKSES & KEAMANAN SISTEM:</span>
+                {/* API Key Runner Selector Bar */}
+                <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-[2px] border-[var(--border-color)] shadow-[2px_2px_0px_var(--shadow-color)] space-y-2.5">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs font-mono-custom font-black text-[var(--text-main)] uppercase">
+                      <Key className="w-4 h-4 text-[var(--color-orange)] flex-shrink-0" />
+                      <span>PILIH API KEY UNTUK TOMBOL PLAY:</span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap flex-1 md:max-w-md">
+                      <select
+                        value={playApiKeyChoice || safeKey}
+                        onChange={(e) => setPlayApiKeyChoice(e.target.value)}
+                        className="brutal-input flex-1 min-w-[200px] px-2.5 py-1.5 text-xs font-mono-custom font-bold"
+                      >
+                        {apiKeys.length > 0 ? (
+                          apiKeys.map((k) => (
+                            <option key={k.id} value={k.key}>
+                              {k.name} ({k.isActive ? 'AKTIF' : 'NONAKTIF'}) • {k.key.slice(0, 14)}...
+                            </option>
+                          ))
+                        ) : (
+                          <option value={safeKey}>Master Key ({safeKey.slice(0, 14)}...)</option>
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => fetchApiKeys()}
+                        className="brutal-btn bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1.5 text-[10px] font-black cursor-pointer"
+                        title="Refresh daftar API Key"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-[11px] sm:text-xs font-mono-custom text-[var(--text-muted)] leading-relaxed">
-                    Semua endpoint <code>/api/v1/*</code> berstatus <strong>Private (Bukan Open Public)</strong> dan wajib menyertakan header <code>x-api-key</code> yang valid. Endpoint webhook <code>/api/webhook/email</code> dan <code>/api/webhook/telegram</code> diverifikasi secara ketat menggunakan secret signature token internal. Akses tanpa kredensial yang sah akan langsung ditolak dengan status HTTP <code>401 Unauthorized</code> atau <code>403 Forbidden</code>.
+                  <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] leading-relaxed">
+                    Tips: Klik <strong>▶ PLAY</strong> di <code>/api/v1/generate</code> terlebih dahulu — email hasil generate akan otomatis terisi ke input <code>email</code> pada endpoint <code>inbox</code>, <code>otp</code>, dan <code>links</code>.
                   </p>
                 </div>
 
-                {/* Endpoint Cards List */}
+                {/* All 9 Playable Endpoint Cards */}
                 <div className="space-y-3 pt-1">
-                  {/* 1. GET /api/v1/generate */}
-                  <div className="border-[2px] border-[var(--border-color)] bg-white dark:bg-zinc-900 shadow-[2.5px_2.5px_0px_var(--shadow-color)]">
-                    <div className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
-                        <span className="px-2 py-0.5 bg-[var(--color-green)] text-white text-[10px] sm:text-xs font-mono-custom font-black border border-[var(--border-color)] flex-shrink-0">
-                          GET
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <code className="text-xs sm:text-sm font-mono-custom font-bold text-[var(--color-blue)] break-all">
-                              /api/v1/generate
-                            </code>
-                            <span className="text-[9px] font-mono-custom font-bold px-1.5 py-0.2 bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-800 uppercase">
-                              PRIVATE (x-api-key)
-                            </span>
-                          </div>
-                          <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-0.5">
-                            Generate mailbox email sementara baru (random otomatis atau custom prefix & domain).
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyEndpointUrl(`${origin}/api/v1/generate`, 'ep_gen_url')}
-                          className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                          title="Salin Full URL Endpoint"
-                        >
-                          {copiedEndpointId === 'ep_gen_url' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                          <span>SALIN URL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyEndpointCurl(
-                              `curl -X GET "${origin}/api/v1/generate" -H "x-api-key: ${safeKey}"`,
-                              'ep_gen_curl'
-                            )
-                          }
-                          className="brutal-btn bg-[var(--color-yellow)] hover:bg-yellow-400 text-black px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                          title="Salin cURL Siap Pakai"
-                        >
-                          {copiedCurlId === 'ep_gen_curl' ? <Check className="w-3 h-3" /> : <Terminal className="w-3 h-3" />}
-                          <span>cURL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleEndpointExpand('generate')}
-                          className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          <span>{expandedEndpoints.has('generate') ? 'TUTUP' : 'DETAIL'}</span>
-                          {expandedEndpoints.has('generate') ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {expandedEndpoints.has('generate') && (
-                      <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-t-2 border-dashed border-[var(--border-color)] space-y-3 text-xs font-mono-custom">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                              Required Request Headers:
-                            </span>
-                            <div className="p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)]">
-                              <code>x-api-key: {safeKey}</code>
-                            </div>
-                          </div>
-
-                          <div>
-                            <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                              Optional Query Parameters:
-                            </span>
-                            <div className="p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] space-y-1 text-[11px]">
-                              <p><code>prefix</code>: Nama mailbox khusus (cth: <code>user1</code>)</p>
-                              <p><code>domain</code>: Domain spesifik (cth: <code>kingoutlook.my.id</code>)</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                            Contoh Respon Sukses (JSON):
-                          </span>
-                          <pre className="w-full max-w-full p-2.5 bg-zinc-950 text-emerald-400 text-[10px] sm:text-[11px] overflow-x-auto border border-[var(--border-color)] font-mono whitespace-pre">
-{`{
+                  {(() => {
+                    const activePlayKey = (playApiKeyChoice || safeKey || '').trim();
+                    const sampleEmail = endpointPlayParams.inbox?.email?.trim() || 'user@domain.com';
+                    const sampleId = endpointPlayParams.message_detail?.id?.trim() || '<message_id>';
+                    const endpointDefs: Array<{
+                      id: string;
+                      method: 'GET' | 'POST';
+                      path: string;
+                      badge: string;
+                      badgeClass: string;
+                      desc: string;
+                      copyUrl: string;
+                      curlCmd: string;
+                      fields: Array<{ key: string; label: string; placeholder: string; optional?: boolean }>;
+                      sampleJson: string;
+                    }> = [
+                      {
+                        id: 'generate',
+                        method: 'GET',
+                        path: '/api/v1/generate',
+                        badge: 'PRIVATE (x-api-key)',
+                        badgeClass: 'bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800',
+                        desc: 'Generate mailbox email sementara baru (random otomatis atau custom prefix & domain).',
+                        copyUrl: `${origin}/api/v1/generate`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/generate" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [
+                          { key: 'prefix', label: 'prefix', placeholder: 'opsional (cth: user1)', optional: true },
+                          { key: 'domain', label: 'domain', placeholder: domains[0]?.domain ? `opsional (cth: ${domains[0].domain})` : 'opsional (cth: domain.com)', optional: true },
+                        ],
+                        sampleJson: `{
   "success": true,
   "email": "user1@kingoutlook.my.id",
   "prefix": "user1",
   "domain": "kingoutlook.my.id",
   "createdAt": ${Date.now()},
   "retentionHours": 72
-}`}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 2. GET /api/v1/inbox */}
-                  <div className="border-[2px] border-[var(--border-color)] bg-white dark:bg-zinc-900 shadow-[2.5px_2.5px_0px_var(--shadow-color)]">
-                    <div className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
-                        <span className="px-2 py-0.5 bg-[var(--color-green)] text-white text-[10px] sm:text-xs font-mono-custom font-black border border-[var(--border-color)] flex-shrink-0">
-                          GET
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <code className="text-xs sm:text-sm font-mono-custom font-bold text-[var(--color-blue)] break-all">
-                              /api/v1/inbox
-                            </code>
-                            <span className="text-[9px] font-mono-custom font-bold px-1.5 py-0.2 bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-800 uppercase">
-                              PRIVATE (x-api-key)
-                            </span>
-                          </div>
-                          <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-0.5">
-                            Mengambil daftar seluruh pesan email yang masuk untuk mailbox target.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyEndpointUrl(`${origin}/api/v1/inbox?email=user@domain.com`, 'ep_inbox_url')}
-                          className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedEndpointId === 'ep_inbox_url' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                          <span>SALIN URL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyEndpointCurl(
-                              `curl -X GET "${origin}/api/v1/inbox?email=user@domain.com" -H "x-api-key: ${safeKey}"`,
-                              'ep_inbox_curl'
-                            )
-                          }
-                          className="brutal-btn bg-[var(--color-yellow)] hover:bg-yellow-400 text-black px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedCurlId === 'ep_inbox_curl' ? <Check className="w-3 h-3" /> : <Terminal className="w-3 h-3" />}
-                          <span>cURL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleEndpointExpand('inbox')}
-                          className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          <span>{expandedEndpoints.has('inbox') ? 'TUTUP' : 'DETAIL'}</span>
-                          {expandedEndpoints.has('inbox') ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {expandedEndpoints.has('inbox') && (
-                      <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-t-2 border-dashed border-[var(--border-color)] space-y-3 text-xs font-mono-custom">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                              Required Query Parameters:
-                            </span>
-                            <div className="p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)]">
-                              <code>email</code>: Alamat email target (cth: <code>user1@kingoutlook.my.id</code>)
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                            Contoh Respon Sukses (JSON):
-                          </span>
-                          <pre className="w-full max-w-full p-2.5 bg-zinc-950 text-emerald-400 text-[10px] sm:text-[11px] overflow-x-auto border border-[var(--border-color)] font-mono whitespace-pre">
-{`{
+}`,
+                      },
+                      {
+                        id: 'inbox',
+                        method: 'GET',
+                        path: '/api/v1/inbox',
+                        badge: 'PRIVATE (x-api-key)',
+                        badgeClass: 'bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800',
+                        desc: 'Mengambil daftar seluruh pesan email yang masuk untuk mailbox target.',
+                        copyUrl: `${origin}/api/v1/inbox?email=${encodeURIComponent(sampleEmail)}`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/inbox?email=${sampleEmail}" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [
+                          { key: 'email', label: 'email (wajib)', placeholder: 'user@domain.com' },
+                        ],
+                        sampleJson: `{
   "success": true,
   "count": 1,
   "messages": [
@@ -4824,178 +5291,42 @@ if (!empty($otpData['found'])) {
       "receivedAt": ${Date.now()}
     }
   ]
-}`}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3. GET /api/v1/otp */}
-                  <div className="border-[2px] border-[var(--border-color)] bg-white dark:bg-zinc-900 shadow-[2.5px_2.5px_0px_var(--shadow-color)]">
-                    <div className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
-                        <span className="px-2 py-0.5 bg-[var(--color-green)] text-white text-[10px] sm:text-xs font-mono-custom font-black border border-[var(--border-color)] flex-shrink-0">
-                          GET
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <code className="text-xs sm:text-sm font-mono-custom font-bold text-[var(--color-blue)] break-all">
-                              /api/v1/otp
-                            </code>
-                            <span className="text-[9px] font-mono-custom font-bold px-1.5 py-0.2 bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 uppercase">
-                              AUTO-EXTRACT
-                            </span>
-                          </div>
-                          <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-0.5">
-                            Ekstraksi instan kode angka OTP dari subjek atau badan email terbaru.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyEndpointUrl(`${origin}/api/v1/otp?email=user@domain.com`, 'ep_otp_url')}
-                          className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedEndpointId === 'ep_otp_url' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                          <span>SALIN URL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyEndpointCurl(
-                              `curl -X GET "${origin}/api/v1/otp?email=user@domain.com" -H "x-api-key: ${safeKey}"`,
-                              'ep_otp_curl'
-                            )
-                          }
-                          className="brutal-btn bg-[var(--color-yellow)] hover:bg-yellow-400 text-black px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedCurlId === 'ep_otp_curl' ? <Check className="w-3 h-3" /> : <Terminal className="w-3 h-3" />}
-                          <span>cURL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleEndpointExpand('otp')}
-                          className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          <span>{expandedEndpoints.has('otp') ? 'TUTUP' : 'DETAIL'}</span>
-                          {expandedEndpoints.has('otp') ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {expandedEndpoints.has('otp') && (
-                      <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-t-2 border-dashed border-[var(--border-color)] space-y-3 text-xs font-mono-custom">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                              Required Query Parameters:
-                            </span>
-                            <div className="p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)]">
-                              <code>email</code>: Alamat email target
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                            Contoh Respon Sukses (JSON):
-                          </span>
-                          <pre className="w-full max-w-full p-2.5 bg-zinc-950 text-emerald-400 text-[10px] sm:text-[11px] overflow-x-auto border border-[var(--border-color)] font-mono whitespace-pre">
-{`{
+}`,
+                      },
+                      {
+                        id: 'otp',
+                        method: 'GET',
+                        path: '/api/v1/otp',
+                        badge: 'AUTO-EXTRACT OTP',
+                        badgeClass: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+                        desc: 'Ekstraksi instan kode angka OTP dari subjek atau badan email terbaru.',
+                        copyUrl: `${origin}/api/v1/otp?email=${encodeURIComponent(sampleEmail)}`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/otp?email=${sampleEmail}" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [
+                          { key: 'email', label: 'email (wajib)', placeholder: 'user@domain.com' },
+                        ],
+                        sampleJson: `{
   "success": true,
   "found": true,
   "otp": "748921",
   "sender": "support@telegram.org",
   "subject": "Telegram code: 748921",
   "receivedAt": ${Date.now()}
-}`}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 4. GET /api/v1/links */}
-                  <div className="border-[2px] border-[var(--border-color)] bg-white dark:bg-zinc-900 shadow-[2.5px_2.5px_0px_var(--shadow-color)]">
-                    <div className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
-                        <span className="px-2 py-0.5 bg-[var(--color-green)] text-white text-[10px] sm:text-xs font-mono-custom font-black border border-[var(--border-color)] flex-shrink-0">
-                          GET
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <code className="text-xs sm:text-sm font-mono-custom font-bold text-[var(--color-blue)] break-all">
-                              /api/v1/links
-                            </code>
-                            <span className="text-[9px] font-mono-custom font-bold px-1.5 py-0.2 bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-800 uppercase">
-                              AUTO-EXTRACT
-                            </span>
-                          </div>
-                          <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-0.5">
-                            Ekstraksi instan link verifikasi atau tautan aktivasi dari email terbaru.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyEndpointUrl(`${origin}/api/v1/links?email=user@domain.com`, 'ep_links_url')}
-                          className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedEndpointId === 'ep_links_url' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                          <span>SALIN URL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyEndpointCurl(
-                              `curl -X GET "${origin}/api/v1/links?email=user@domain.com" -H "x-api-key: ${safeKey}"`,
-                              'ep_links_curl'
-                            )
-                          }
-                          className="brutal-btn bg-[var(--color-yellow)] hover:bg-yellow-400 text-black px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedCurlId === 'ep_links_curl' ? <Check className="w-3 h-3" /> : <Terminal className="w-3 h-3" />}
-                          <span>cURL</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleEndpointExpand('links')}
-                          className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          <span>{expandedEndpoints.has('links') ? 'TUTUP' : 'DETAIL'}</span>
-                          {expandedEndpoints.has('links') ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    {expandedEndpoints.has('links') && (
-                      <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-t-2 border-dashed border-[var(--border-color)] space-y-3 text-xs font-mono-custom">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                              Required Query Parameters:
-                            </span>
-                            <div className="p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)]">
-                              <code>email</code>: Alamat email target
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
-                            Contoh Respon Sukses (JSON):
-                          </span>
-                          <pre className="w-full max-w-full p-2.5 bg-zinc-950 text-emerald-400 text-[10px] sm:text-[11px] overflow-x-auto border border-[var(--border-color)] font-mono whitespace-pre">
-{`{
+}`,
+                      },
+                      {
+                        id: 'links',
+                        method: 'GET',
+                        path: '/api/v1/links',
+                        badge: 'AUTO-EXTRACT LINK',
+                        badgeClass: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800',
+                        desc: 'Ekstraksi instan link verifikasi atau tautan aktivasi dari email terbaru.',
+                        copyUrl: `${origin}/api/v1/links?email=${encodeURIComponent(sampleEmail)}`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/links?email=${sampleEmail}" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [
+                          { key: 'email', label: 'email (wajib)', placeholder: 'user@domain.com' },
+                        ],
+                        sampleJson: `{
   "success": true,
   "found": true,
   "verificationUrl": "https://example.com/verify?token=xyz987abc123",
@@ -5004,56 +5335,333 @@ if (!empty($otpData['found'])) {
   ],
   "sender": "auth@service.com",
   "subject": "Verifikasi Akun Anda"
-}`}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+}`,
+                      },
+                      {
+                        id: 'message_detail',
+                        method: 'GET',
+                        path: '/api/v1/messages/[id]',
+                        badge: 'DETAIL PESAN',
+                        badgeClass: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+                        desc: 'Membaca isi lengkap email (HTML/Text, lampiran, serta OTP & Link) berdasarkan ID pesan.',
+                        copyUrl: `${origin}/api/v1/messages/${sampleId}`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/messages/${sampleId}" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [
+                          { key: 'id', label: 'id pesan (wajib)', placeholder: '66df1234abcd...' },
+                        ],
+                        sampleJson: `{
+  "success": true,
+  "message": {
+    "id": "66df1234abcd",
+    "sender": "noreply@service.com",
+    "subject": "Detail Pesan Lengkap",
+    "otp": "748921",
+    "bodyText": "Isi teks lengkap email..."
+  }
+}`,
+                      },
+                      {
+                        id: 'domains',
+                        method: 'GET',
+                        path: '/api/v1/domains',
+                        badge: 'PRIVATE (x-api-key)',
+                        badgeClass: 'bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800',
+                        desc: 'Daftar domain aktif (Free & VIP) yang tersedia untuk membuat alamat email.',
+                        copyUrl: `${origin}/api/v1/domains`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/domains" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [],
+                        sampleJson: `{
+  "success": true,
+  "domains": ["domain1.com", "domain2.com"]
+}`,
+                      },
+                      {
+                        id: 'stats',
+                        method: 'GET',
+                        path: '/api/v1/stats',
+                        badge: 'PRIVATE (x-api-key)',
+                        badgeClass: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800',
+                        desc: 'Mengambil statistik server & jumlah total pesan aktif/diterima melalui REST API.',
+                        copyUrl: `${origin}/api/v1/stats`,
+                        curlCmd: `curl -X GET "${origin}/api/v1/stats" -H "x-api-key: ${activePlayKey}"`,
+                        fields: [],
+                        sampleJson: `{
+  "success": true,
+  "service": "HeyFlatimo Developer API",
+  "status": "online",
+  "activeMessages": 12,
+  "totalReceivedAllTime": 145
+}`,
+                      },
+                      {
+                        id: 'webhook_email',
+                        method: 'POST',
+                        path: '/api/webhook/email',
+                        badge: 'WEBHOOK INBOUND',
+                        badgeClass: 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800',
+                        desc: 'Simulasi pengiriman email masuk dari Cloudflare Email Worker ke database MongoDB.',
+                        copyUrl: `${origin}/api/webhook/email`,
+                        curlCmd: `curl -X POST "${origin}/api/webhook/email" -H "Content-Type: application/json" -H "x-webhook-secret: YOUR_SECRET" -d '{"to":"${sampleEmail}","from":"bot@test.local","subject":"OTP 849201","text":"Kode OTP: 849201"}'`,
+                        fields: [
+                          { key: 'to', label: 'to (penerima)', placeholder: sampleEmail },
+                          { key: 'from', label: 'from (pengirim)', placeholder: 'tester@heyflatimo.local' },
+                          { key: 'subject', label: 'subject', placeholder: 'Kode Verifikasi: 849201' },
+                          { key: 'text', label: 'text body', placeholder: 'Kode OTP Anda 849201' },
+                          { key: 'secret', label: 'x-webhook-secret', placeholder: 'opsional jika diset di .env', optional: true },
+                        ],
+                        sampleJson: `{
+  "success": true,
+  "message": "Email saved successfully"
+}`,
+                      },
+                      {
+                        id: 'webhook_telegram',
+                        method: 'POST',
+                        path: '/api/webhook/telegram',
+                        badge: 'WEBHOOK BOT',
+                        badgeClass: 'bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800',
+                        desc: 'Simulasi payload webhook update dari server Telegram ke Bot Inbox & OTP Reader.',
+                        copyUrl: `${origin}/api/webhook/telegram`,
+                        curlCmd: `curl -X POST "${origin}/api/webhook/telegram" -H "Content-Type: application/json" -d '{"update_id":1,"message":{"chat":{"id":12345},"text":"/start"}}'`,
+                        fields: [
+                          { key: 'chatId', label: 'chat.id', placeholder: telegramAdminIdInput || '123456789' },
+                          { key: 'text', label: 'command / text', placeholder: '/start' },
+                        ],
+                        sampleJson: `{
+  "ok": true
+}`,
+                      },
+                    ];
 
-                  {/* 5. GET /api/v1/domains */}
-                  <div className="border-[2px] border-[var(--border-color)] bg-white dark:bg-zinc-900 shadow-[2.5px_2.5px_0px_var(--shadow-color)]">
-                    <div className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
-                        <span className="px-2 py-0.5 bg-[var(--color-green)] text-white text-[10px] sm:text-xs font-mono-custom font-black border border-[var(--border-color)] flex-shrink-0">
-                          GET
-                        </span>
-                        <div className="min-w-0">
-                          <code className="text-xs sm:text-sm font-mono-custom font-bold text-[var(--color-blue)] break-all">
-                            /api/v1/domains
-                          </code>
-                          <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-0.5">
-                            Daftar domain aktif yang dapat digunakan untuk membuat alamat email.
-                          </p>
-                        </div>
-                      </div>
+                    return endpointDefs.map((ep) => {
+                      const isExpanded = expandedEndpoints.has(ep.id);
+                      const isRunning = endpointRunningId === ep.id;
+                      const playRes = endpointPlayResults[ep.id];
+                      const values = endpointPlayParams[ep.id] || {};
+                      const copiedUrlKey = `ep_${ep.id}_url`;
+                      const copiedCurlKey = `ep_${ep.id}_curl`;
 
-                      <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyEndpointUrl(`${origin}/api/v1/domains`, 'ep_dom_url')}
-                          className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
+                      return (
+                        <div
+                          key={ep.id}
+                          className="border-[2px] border-[var(--border-color)] bg-white dark:bg-zinc-900 shadow-[2.5px_2.5px_0px_var(--shadow-color)]"
                         >
-                          {copiedEndpointId === 'ep_dom_url' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                          <span>SALIN URL</span>
-                        </button>
+                          <div className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
+                              <span
+                                className={`px-2 py-0.5 text-white text-[10px] sm:text-xs font-mono-custom font-black border border-[var(--border-color)] flex-shrink-0 ${
+                                  ep.method === 'POST' ? 'bg-[var(--color-orange)]' : 'bg-[var(--color-green)]'
+                                }`}
+                              >
+                                {ep.method}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <code className="text-xs sm:text-sm font-mono-custom font-bold text-[var(--color-blue)] break-all">
+                                    {ep.path}
+                                  </code>
+                                  <span
+                                    className={`text-[9px] font-mono-custom font-bold px-1.5 py-0.2 border uppercase ${ep.badgeClass}`}
+                                  >
+                                    {ep.badge}
+                                  </span>
+                                  {playRes && (
+                                    <span
+                                      className={`text-[9px] font-mono-custom font-black px-1.5 py-0.2 border border-black ${
+                                        playRes.ok
+                                          ? 'bg-[var(--color-green)] text-white'
+                                          : 'bg-[var(--color-red)] text-white'
+                                      }`}
+                                    >
+                                      HTTP {playRes.statusCode || 'ERR'} • {playRes.latencyMs}ms
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] sm:text-[11px] font-mono-custom text-[var(--text-muted)] mt-0.5">
+                                  {ep.desc}
+                                </p>
+                              </div>
+                            </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyEndpointCurl(
-                              `curl -X GET "${origin}/api/v1/domains" -H "x-api-key: ${safeKey}"`,
-                              'ep_dom_curl'
-                            )
-                          }
-                          className="brutal-btn bg-[var(--color-yellow)] hover:bg-yellow-400 text-black px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)]"
-                        >
-                          {copiedCurlId === 'ep_dom_curl' ? <Check className="w-3 h-3" /> : <Terminal className="w-3 h-3" />}
-                          <span>cURL</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                            <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0 self-end sm:self-auto">
+                              <button
+                                type="button"
+                                disabled={isRunning}
+                                onClick={() => handlePlayEndpoint(ep.id)}
+                                className="brutal-btn bg-[var(--color-green)] hover:bg-emerald-600 text-white px-2.5 py-1 text-[10px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                                title="Jalankan & Uji Endpoint Sekarang"
+                              >
+                                {isRunning ? (
+                                  <RefreshCw className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Play className="w-3 h-3 fill-current" />
+                                )}
+                                <span>{isRunning ? 'RUNNING...' : 'PLAY'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleCopyEndpointUrl(ep.copyUrl, copiedUrlKey)}
+                                className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                                title="Salin Full URL Endpoint"
+                              >
+                                {copiedEndpointId === copiedUrlKey ? (
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>SALIN URL</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleCopyEndpointCurl(ep.curlCmd, copiedCurlKey)}
+                                className="brutal-btn bg-[var(--color-yellow)] hover:bg-yellow-400 text-black px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                                title="Salin cURL Siap Pakai"
+                              >
+                                {copiedCurlId === copiedCurlKey ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <Terminal className="w-3 h-3" />
+                                )}
+                                <span>cURL</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => toggleEndpointExpand(ep.id)}
+                                className="brutal-btn bg-[var(--color-blue)] text-white hover:bg-sky-600 px-2 py-1 text-[10px] font-bold flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                              >
+                                <span>{isExpanded ? 'TUTUP' : 'DETAIL'}</span>
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="p-3 sm:p-4 bg-[#f8fafc] dark:bg-zinc-950 border-t-2 border-dashed border-[var(--border-color)] space-y-3 text-xs font-mono-custom">
+                              {/* Parameter Runner Form */}
+                              <div className="p-2.5 sm:p-3 bg-white dark:bg-zinc-900 border-[2px] border-[var(--border-color)] space-y-2.5">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-[10px] font-black uppercase text-[var(--text-main)] flex items-center gap-1.5">
+                                    <Play className="w-3 h-3 text-[var(--color-green)] fill-current" />
+                                    LIVE ENDPOINT RUNNER (PARAMETER):
+                                  </span>
+                                  <span className="text-[9px] text-[var(--text-muted)]">
+                                    {ep.id.startsWith('webhook_')
+                                      ? 'Mengirim POST payload simulasi'
+                                      : `Header: x-api-key = ${activePlayKey.slice(0, 12)}...`}
+                                  </span>
+                                </div>
+
+                                {ep.fields.length > 0 ? (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {ep.fields.map((f) => (
+                                      <div key={f.key}>
+                                        <label className="block text-[9.5px] font-black uppercase text-[var(--text-muted)] mb-1">
+                                          {f.label}
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={values[f.key] ?? ''}
+                                          onChange={(e) => updateEndpointParam(ep.id, f.key, e.target.value)}
+                                          placeholder={f.placeholder}
+                                          className="brutal-input w-full px-2.5 py-1.5 text-[11px] font-mono-custom font-bold"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <div className="text-[10px] text-[var(--text-muted)]">
+                                    Endpoint ini tidak membutuhkan query parameter tambahan. Klik <strong>▶ PLAY</strong> untuk mengeksekusi sekarang.
+                                  </div>
+                                )}
+
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={isRunning}
+                                    onClick={() => handlePlayEndpoint(ep.id)}
+                                    className="brutal-btn bg-[var(--color-green)] hover:bg-emerald-600 text-white px-3 py-1.5 text-[10px] font-black flex items-center gap-1.5 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                                  >
+                                    {isRunning ? (
+                                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Play className="w-3.5 h-3.5 fill-current" />
+                                    )}
+                                    <span>{isRunning ? 'MENGIRIM REQUEST...' : `JALANKAN ${ep.path}`}</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Live Output Panel if Executed */}
+                              {playRes && (
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span
+                                        className={`px-2 py-0.5 text-[10px] font-black border border-black ${
+                                          playRes.ok
+                                            ? 'bg-[var(--color-green)] text-white'
+                                            : 'bg-[var(--color-red)] text-white'
+                                        }`}
+                                      >
+                                        LIVE STATUS: {playRes.statusCode || 'ERR'}
+                                      </span>
+                                      <span className="text-[10px] font-bold text-[var(--color-blue)]">
+                                        {playRes.latencyMs}ms • {playRes.executedAt}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const ok = await copyToClipboard(JSON.stringify(playRes.body, null, 2));
+                                        if (ok) {
+                                          playSound('success');
+                                          setCopiedPlayJsonId(ep.id);
+                                          showToast('Live JSON response disalin!', 'success');
+                                          setTimeout(() => setCopiedPlayJsonId(null), 2000);
+                                        }
+                                      }}
+                                      className="brutal-btn bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 text-[9.5px] font-black flex items-center gap-1 cursor-pointer"
+                                    >
+                                      {copiedPlayJsonId === ep.id ? (
+                                        <Check className="w-3 h-3 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="w-3 h-3" />
+                                      )}
+                                      <span>SALIN HASIL JSON</span>
+                                    </button>
+                                  </div>
+                                  <pre
+                                    className={`w-full max-w-full p-2.5 text-[10px] sm:text-[11px] overflow-x-auto border-2 border-[var(--border-color)] font-mono whitespace-pre-wrap break-all bg-zinc-950 ${
+                                      playRes.ok ? 'text-emerald-300' : 'text-rose-300'
+                                    }`}
+                                  >
+                                    {JSON.stringify(playRes.body, null, 2)}
+                                  </pre>
+                                </div>
+                              )}
+
+                              {/* Static Reference Example */}
+                              <div>
+                                <span className="text-[10px] font-black uppercase text-[var(--text-muted)] block mb-1">
+                                  Contoh Referensi Respon (JSON):
+                                </span>
+                                <pre className="w-full max-w-full p-2.5 bg-zinc-950 text-emerald-400 text-[10px] sm:text-[11px] overflow-x-auto border border-[var(--border-color)] font-mono whitespace-pre">
+                                  {ep.sampleJson}
+                                </pre>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
               </div>
             )}
@@ -5502,6 +6110,158 @@ if (!empty($otpData['found'])) {
                       </button>
                     </div>
                   </form>
+                </div>
+
+                {/* RIWAYAT LOGIN ADMIN & PEMBUKA KUNCI BRUTE-FORCE (ANTI LOCKOUT) */}
+                <div className="brutal-card p-3.5 xs:p-4.5 sm:p-6 bg-[var(--card-bg)] w-full max-w-full overflow-hidden min-w-0 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pb-3 border-b-2 border-dashed border-[var(--border-color)]">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[var(--color-blue)] border-2 border-[var(--border-color)] flex items-center justify-center text-white shadow-[2px_2px_0px_var(--shadow-color)] flex-shrink-0">
+                        <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-heading font-black text-base xs:text-lg sm:text-xl uppercase tracking-tight text-[var(--text-main)]">
+                          RIWAYAT LOGIN ADMIN &amp; ANTI LOCKOUT
+                        </h3>
+                        <p className="text-[11px] xs:text-xs font-mono-custom text-[var(--text-muted)]">
+                          Pantau percobaan masuk Admin &amp; buka blokir brute-force 15 menit secara instan jika diperlukan.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                      <button
+                        type="button"
+                        disabled={isLoadingSecurity}
+                        onClick={() => fetchAdminSecurity()}
+                        className="brutal-btn bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-black dark:text-white px-2.5 py-1.5 text-[10px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSecurity ? 'animate-spin' : ''}`} />
+                        <span>REFRESH</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isClearingLocks}
+                        onClick={() => handleClearLoginLocks()}
+                        className="brutal-btn bg-[var(--color-green)] hover:bg-emerald-600 text-white px-2.5 py-1.5 text-[10px] font-black flex items-center gap-1 shadow-[1.5px_1.5px_0px_var(--shadow-color)] cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{isClearingLocks ? 'MEMBUKA...' : 'BERSIHKAN LOCKOUT IP'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Active Brute-Force Locked IPs */}
+                  <div className="p-3 bg-[#f8fbff] dark:bg-zinc-950 border-[2px] border-[var(--border-color)] space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono-custom font-black uppercase">
+                      <span>STATUS IP TERKUNCI BRUTE-FORCE SAAT INI:</span>
+                      <span
+                        className={`px-2 py-0.5 border border-black text-[10px] ${
+                          lockedLoginIps.length > 0
+                            ? 'bg-[var(--color-red)] text-white'
+                            : 'bg-[var(--color-green)] text-white'
+                        }`}
+                      >
+                        {lockedLoginIps.length} IP TERKUNCI
+                      </span>
+                    </div>
+
+                    {lockedLoginIps.length === 0 ? (
+                      <p className="text-[11px] font-mono-custom text-[var(--text-muted)]">
+                        Tidak ada IP yang sedang diblokir karena salah sandi berulang kali.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {lockedLoginIps.map((entry) => (
+                          <div
+                            key={entry.ip}
+                            className="p-2 bg-white dark:bg-zinc-900 border border-[var(--border-color)] flex items-center justify-between gap-2 text-xs font-mono-custom"
+                          >
+                            <div>
+                              <strong className="text-[var(--color-red)]">{entry.ip}</strong>
+                              <span className="ml-2 text-[10px] text-[var(--text-muted)]">
+                                Gagal {entry.count}x • Sisa ±{Math.max(1, Math.ceil(entry.remainingMs / 60000))} menit
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleClearLoginLocks(entry.ip)}
+                              className="brutal-btn bg-[var(--color-yellow)] text-black px-2 py-0.5 text-[10px] font-black cursor-pointer"
+                            >
+                              BUKA BLOKIR
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Login Audit History */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono-custom font-black uppercase text-[var(--text-main)]">
+                        CATATAN LOGIN TERBARU ({loginHistory.length}):
+                      </span>
+                      {loginHistory.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearLoginHistory}
+                          className="text-[10px] font-mono-custom font-bold text-[var(--color-red)] hover:underline cursor-pointer flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Hapus Riwayat</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {loginHistory.length === 0 ? (
+                      <div className="p-3 text-center text-[11px] font-mono-custom text-[var(--text-muted)] border-2 border-dashed border-[var(--border-color)]">
+                        Belum ada catatan login yang terekam sejak pembaruan ini.
+                      </div>
+                    ) : (
+                      <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                        {loginHistory.map((item) => {
+                          const badgeMap: Record<string, string> = {
+                            success: 'bg-[var(--color-green)] text-white',
+                            wrong_password: 'bg-[var(--color-orange)] text-white',
+                            turnstile_failed: 'bg-[var(--color-yellow)] text-black',
+                            locked: 'bg-[var(--color-red)] text-white',
+                          };
+                          return (
+                            <div
+                              key={item.id}
+                              className="p-2.5 bg-white dark:bg-zinc-900 border-[2px] border-[var(--border-color)] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] font-mono-custom"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className={`px-1.5 py-0.2 text-[9px] font-black border border-black uppercase ${
+                                      badgeMap[item.status] || 'bg-zinc-200 text-black'
+                                    }`}
+                                  >
+                                    {item.status.replace('_', ' ')}
+                                  </span>
+                                  <strong className="text-[var(--text-main)]">{item.username}</strong>
+                                  <span className="text-[var(--color-blue)] font-bold">IP: {item.ip}</span>
+                                </div>
+                                <div className="text-[10px] text-[var(--text-muted)] truncate">{item.detail}</div>
+                              </div>
+                              <div className="text-[10px] text-[var(--text-muted)] flex-shrink-0">
+                                {new Date(item.timestamp).toLocaleString('id-ID', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  second: '2-digit',
+                                  hour12: false,
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

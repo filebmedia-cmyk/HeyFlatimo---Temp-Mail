@@ -137,3 +137,50 @@ export function resetLoginFailures(req: NextRequest): void {
   const ip = getClientIp(req);
   loginBruteForce.delete(ip);
 }
+
+export function getLockedLoginIps(): Array<{
+  ip: string;
+  failures: number;
+  lockedUntil: string | null;
+  remainingMinutes: number;
+  isLocked: boolean;
+}> {
+  const now = Date.now();
+  const list: Array<{
+    ip: string;
+    failures: number;
+    lockedUntil: string | null;
+    remainingMinutes: number;
+    isLocked: boolean;
+  }> = [];
+
+  loginBruteForce.forEach((record, ip) => {
+    if (record.lockedUntil && now >= record.lockedUntil) {
+      loginBruteForce.delete(ip);
+      return;
+    }
+    const isLocked = Boolean(record.lockedUntil && now < record.lockedUntil);
+    if (isLocked || record.failures > 0) {
+      list.push({
+        ip,
+        failures: record.failures,
+        lockedUntil: isLocked ? new Date(record.lockedUntil).toISOString() : null,
+        remainingMinutes: isLocked ? Math.ceil((record.lockedUntil - now) / (60 * 1000)) : 0,
+        isLocked,
+      });
+    }
+  });
+
+  return list;
+}
+
+export function clearLoginLock(ip?: string): number {
+  if (ip && ip.trim()) {
+    const clean = ip.trim();
+    const existed = loginBruteForce.delete(clean);
+    return existed ? 1 : 0;
+  }
+  const count = loginBruteForce.size;
+  loginBruteForce.clear();
+  return count;
+}

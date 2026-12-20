@@ -28,6 +28,11 @@ interface MainMailViewProps {
   initialWelcomeEnabled?: boolean;
   initialWelcomeDisplayMode?: 'once_per_session' | 'once_per_device';
   initialCharactersEnabled?: boolean;
+  initialMaintenance?: {
+    enabled: boolean;
+    title: string;
+    message: string;
+  };
 }
 
 function hasSeenWelcomeStorage(mode: 'once_per_session' | 'once_per_device'): boolean {
@@ -48,7 +53,13 @@ export default function MainMailView({
   initialWelcomeEnabled = true,
   initialWelcomeDisplayMode = 'once_per_session',
   initialCharactersEnabled = true,
+  initialMaintenance = {
+    enabled: false,
+    title: 'SISTEM SEDANG PEMELIHARAAN',
+    message: 'Layanan temporary email sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.',
+  },
 }: MainMailViewProps) {
+  const [maintenance, setMaintenance] = useState(initialMaintenance);
   const [appName, setAppName] = useState('HeyFlatimo');
   const [isDark, setIsDark] = useState(false);
   const [activeView, setActiveView] = useState<'home' | 'split'>('home');
@@ -93,7 +104,7 @@ export default function MainMailView({
     initialWelcomeDisplayMode
   );
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
-    if (disableWelcome || !initialWelcomeEnabled) {
+    if (disableWelcome || !initialWelcomeEnabled || initialMaintenance?.enabled) {
       return false;
     }
     if (typeof window !== 'undefined') {
@@ -108,7 +119,7 @@ export default function MainMailView({
       localStorage.setItem('tmail_welcome_enabled', welcomeEnabled ? 'true' : 'false');
       localStorage.setItem('tmail_welcome_mode', welcomeDisplayMode);
 
-      if (disableWelcome || !welcomeEnabled) {
+      if (disableWelcome || !welcomeEnabled || maintenance.enabled) {
         setShowWelcome(false);
         document.documentElement.classList.remove('welcome-pending');
         return;
@@ -123,7 +134,7 @@ export default function MainMailView({
         document.documentElement.classList.add('welcome-pending');
       }
     } catch (e) {}
-  }, [welcomeEnabled, welcomeDisplayMode, disableWelcome]);
+  }, [welcomeEnabled, welcomeDisplayMode, disableWelcome, maintenance.enabled]);
 
   // Announcement State
   const [announcementData, setAnnouncementData] = useState<{
@@ -443,6 +454,16 @@ export default function MainMailView({
 
           if (configData.characters) {
             setCharactersEnabled(Boolean(configData.characters.enabled));
+          }
+
+          if (configData.maintenance) {
+            setMaintenance({
+              enabled: Boolean(configData.maintenance.enabled),
+              title: configData.maintenance.title || 'SISTEM SEDANG PEMELIHARAAN',
+              message:
+                configData.maintenance.message ||
+                'Layanan temporary email sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.',
+            });
           }
 
           if (configData.announcement && configData.announcement.enabled) {
@@ -1031,6 +1052,46 @@ export default function MainMailView({
 
   const unreadCount = messages.filter((m) => !m.isRead).length;
   const effectiveCharactersEnabled = charactersEnabled && !hideCharactersLocally;
+
+  if (maintenance.enabled) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 sm:p-6 bg-brutal-bg dark:bg-[#0D1117]">
+        <div className="max-w-lg w-full brutal-card p-6 sm:p-8 bg-white dark:bg-[#161B22] border-4 border-black dark:border-zinc-700 shadow-brutal">
+          <div className="flex items-center justify-between gap-2 mb-5 pb-3 border-b-3 border-black dark:border-zinc-700">
+            <span className="inline-flex items-center gap-2 px-3 py-1 bg-brutal-yellow text-black border-2 border-black font-black text-xs uppercase tracking-wider shadow-[2px_2px_0px_0px_#000]">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse border border-black" />
+              MAINTENANCE MODE
+            </span>
+            <span className="font-mono text-xs font-black uppercase text-zinc-500 dark:text-zinc-400">
+              {appName}
+            </span>
+          </div>
+
+          <h1 className="font-black text-2xl sm:text-3xl uppercase tracking-tight leading-tight text-black dark:text-white mb-3">
+            {maintenance.title || 'SISTEM SEDANG PEMELIHARAAN'}
+          </h1>
+
+          <p className="text-sm sm:text-base font-bold text-zinc-700 dark:text-zinc-300 leading-relaxed mb-6 bg-zinc-50 dark:bg-zinc-900/70 border-2 border-black dark:border-zinc-700 p-4">
+            {maintenance.message ||
+              'Layanan temporary email sedang dalam pemeliharaan berkala. Silakan coba beberapa saat lagi.'}
+          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="brutal-btn px-5 py-2.5 bg-brutal-blue text-white font-black text-xs sm:text-sm uppercase tracking-wider"
+            >
+              MUAT ULANG HALAMAN
+            </button>
+            <span className="text-[11px] font-mono font-bold text-zinc-500 dark:text-zinc-400">
+              HTTP 503 • SCHEDULED UPKEEP
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">

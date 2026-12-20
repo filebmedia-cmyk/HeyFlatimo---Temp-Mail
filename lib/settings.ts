@@ -388,3 +388,117 @@ export async function saveTurnstileSettings(
 
   return updated;
 }
+
+export interface MaintenanceSettings {
+  enabled: boolean;
+  title: string;
+  message: string;
+}
+
+const DEFAULT_MAINTENANCE_SETTINGS: MaintenanceSettings = {
+  enabled: false,
+  title: 'SISTEM SEDANG MAINTENANCE',
+  message:
+    'Website sedang dalam pemeliharaan singkat untuk peningkatan performa & keamanan. Silakan coba muat ulang beberapa menit lagi.',
+};
+
+export async function getMaintenanceSettings(): Promise<MaintenanceSettings> {
+  try {
+    await connectToDatabase();
+    const setting = await Setting.findOne({ key: 'maintenance' }).lean();
+    if (setting && setting.value) {
+      const parsed = JSON.parse(setting.value);
+      return {
+        enabled: Boolean(parsed.enabled),
+        title: (typeof parsed.title === 'string' && parsed.title.trim()) || DEFAULT_MAINTENANCE_SETTINGS.title,
+        message: (typeof parsed.message === 'string' && parsed.message.trim()) || DEFAULT_MAINTENANCE_SETTINGS.message,
+      };
+    }
+  } catch (err) {
+    console.error('Error fetching maintenance settings:', err);
+  }
+  return DEFAULT_MAINTENANCE_SETTINGS;
+}
+
+export async function saveMaintenanceSettings(
+  settings: Partial<MaintenanceSettings>
+): Promise<MaintenanceSettings> {
+  await connectToDatabase();
+  const current = await getMaintenanceSettings();
+  const updated: MaintenanceSettings = {
+    enabled: settings.enabled !== undefined ? Boolean(settings.enabled) : current.enabled,
+    title:
+      settings.title !== undefined && settings.title.trim()
+        ? settings.title.trim()
+        : current.title || DEFAULT_MAINTENANCE_SETTINGS.title,
+    message:
+      settings.message !== undefined && settings.message.trim()
+        ? settings.message.trim()
+        : current.message || DEFAULT_MAINTENANCE_SETTINGS.message,
+  };
+
+  await Setting.findOneAndUpdate(
+    { key: 'maintenance' },
+    { value: JSON.stringify(updated), updatedAt: new Date() },
+    { upsert: true, new: true }
+  );
+
+  return updated;
+}
+
+export interface AdminLoginAuditItem {
+  id: string;
+  timestamp: string;
+  ip: string;
+  username: string;
+  status: 'success' | 'wrong_password' | 'captcha_failed' | 'locked';
+  message: string;
+}
+
+export async function getAdminLoginHistory(): Promise<AdminLoginAuditItem[]> {
+  try {
+    await connectToDatabase();
+    const setting = await Setting.findOne({ key: 'admin_login_audit' }).lean();
+    if (setting && setting.value) {
+      const parsed = JSON.parse(setting.value);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (err) {
+    console.error('Error fetching admin login audit:', err);
+  }
+  return [];
+}
+
+export async function recordAdminLoginAudit(
+  entry: Omit<AdminLoginAuditItem, 'id' | 'timestamp'>
+): Promise<void> {
+  try {
+    await connectToDatabase();
+    const current = await getAdminLoginHistory();
+    const nextItem: AdminLoginAuditItem = {
+      id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ip: entry.ip || 'unknown',
+      username: entry.username || '-',
+      status: entry.status,
+      message: entry.message,
+    };
+    const nextList = [nextItem, ...current].slice(0, 20);
+    await Setting.findOneAndUpdate(
+      { key: 'admin_login_audit' },
+      { value: JSON.stringify(nextList), updatedAt: new Date() },
+      { upsert: true, new: true }
+    );
+  } catch (err) {
+    console.error('Error recording admin login audit:', err);
+  }
+}
+
+export async function clearAdminLoginHistory(): Promise<void> {
+  await connectToDatabase();
+  await Setting.findOneAndUpdate(
+    { key: 'admin_login_audit' },
+    { value: '[]', updatedAt: new Date() },
+    { upsert: true, new: true }
+  );
+}

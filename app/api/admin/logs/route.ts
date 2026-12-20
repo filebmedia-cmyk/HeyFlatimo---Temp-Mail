@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import { BotLog } from '@/lib/models/BotLog';
+import { Message } from '@/lib/models/Message';
 import { verifyAdminRequest } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -104,10 +105,15 @@ export async function GET(req: NextRequest) {
       .limit(limit)
       .lean();
 
-    // 24-hour summary metrics
-    const past24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // 24-hour summary metrics & WIB (+07:00) hourly traffic buckets
+    const nowMs = Date.now();
+    const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+    const HOUR_MS = 60 * 60 * 1000;
+    const currentWibHourStartMs = Math.floor((nowMs + WIB_OFFSET_MS) / HOUR_MS) * HOUR_MS - WIB_OFFSET_MS;
+    const firstBucketStartMs = currentWibHourStartMs - 23 * HOUR_MS;
+    const past24h = new Date(firstBucketStartMs);
     const baseFilter = { keyName: { $ne: 'Public Web / Script' }, createdAt: { $gte: past24h } };
-    const [totalHits, otpSuccess, linkSuccess, blockedOrError] = await Promise.all([
+    const [totalHits, otpSuccess, linkSuccess, blockedOrError, recentBotLogs, recentMessages] = await Promise.all([
       BotLog.countDocuments(baseFilter),
       BotLog.countDocuments({
         ...baseFilter,
@@ -127,7 +133,41 @@ export async function GET(req: NextRequest) {
         ...baseFilter,
         status: { $in: ['error', 'blocked'] },
       }),
+      BotLog.find(baseFilter, { createdAt: 1, status: 1 }).lean(),
+      Message.find({ createdAt: { $gte: past24h } }, { createdAt: 1 }).lean(),
     ]);
+
+    const buckets = Array.from({ length: 24 }, (_, idx) => {
+      const bucketWibDate = new Date(firstBucketStartMs + idx * HOUR_MS + WIB_OFFSET_MS);
+      const hour = String(bucketWibDate.getUTCHours()).padStart(2, '0');
+      return {
+        hourLabel: `${hour}:00`,
+        apiHits: 0,
+        emailsIn: 0,
+        blocked: 0,
+      };
+    });
+
+    for (const item of recentBotLogs as Array<{ createdAt?: Date | string; status?: string }>) {
+      if (!item.createdAt) continue;
+      const t = new Date(item.createdAt).getTime();
+      const idx = Math.floor((t - firstBucketStartMs) / HOUR_MS);
+      if (idx >= 0 && idx < 24) {
+        buckets[idx].apiHits += 1;
+        if (item.status === 'error' || item.status === 'blocked') {
+          buckets[idx].blocked += 1;
+        }
+      }
+    }
+
+    for (const msg of recentMessages as Array<{ createdAt?: Date | string }>) {
+      if (!msg.createdAt) continue;
+      const t = new Date(msg.createdAt).getTime();
+      const idx = Math.floor((t - firstBucketStartMs) / HOUR_MS);
+      if (idx >= 0 && idx < 24) {
+        buckets[idx].emailsIn += 1;
+      }
+    }
 
     const formattedLogs = logs.map((log: any) => ({
       id: log._id.toString(),
@@ -154,6 +194,7 @@ export async function GET(req: NextRequest) {
         otpSuccess24h: otpSuccess,
         linkSuccess24h: linkSuccess,
         blockedOrError24h: blockedOrError,
+        hourlyTraffic: buckets,
       },
     });
   } catch (err: any) {

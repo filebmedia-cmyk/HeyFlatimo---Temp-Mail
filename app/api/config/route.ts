@@ -5,6 +5,7 @@ import {
   getHeroHeaderSettings,
   getWelcomeScreenSettings,
   getCharactersSettings,
+  getMaintenanceSettings,
 } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,7 @@ export async function GET() {
     const heroHeader = await getHeroHeaderSettings();
     const welcomeScreen = await getWelcomeScreenSettings();
     const characters = await getCharactersSettings();
+    const maintenance = await getMaintenanceSettings();
 
     return NextResponse.json({
       success: true,
@@ -33,6 +35,11 @@ export async function GET() {
       },
       characters: {
         enabled: Boolean(characters.enabled),
+      },
+      maintenance: {
+        enabled: Boolean(maintenance.enabled),
+        title: maintenance.title,
+        message: maintenance.message,
       },
       announcement: {
         enabled: announcement.enabled,

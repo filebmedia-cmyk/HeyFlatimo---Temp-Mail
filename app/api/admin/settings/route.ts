@@ -16,6 +16,8 @@ import {
   saveCharactersSettings,
   getTurnstileSettings,
   saveTurnstileSettings,
+  getMaintenanceSettings,
+  saveMaintenanceSettings,
 } from '@/lib/settings';
 import { getAdminCredentials, saveAdminCredentials, verifyAdminRequest } from '@/lib/auth';
 import {
@@ -53,6 +55,7 @@ export async function GET(req: NextRequest) {
     const welcomeScreen = await getWelcomeScreenSettings();
     const characters = await getCharactersSettings();
     const turnstile = await getTurnstileSettings();
+    const maintenance = await getMaintenanceSettings();
     const creds = await getAdminCredentials();
 
     return NextResponse.json({
@@ -69,6 +72,7 @@ export async function GET(req: NextRequest) {
         siteKey: turnstile.siteKey,
         hasSecretKey: Boolean(turnstile.secretKey),
       },
+      maintenance,
       credentials: {
         username: creds.username,
       },
@@ -254,6 +258,7 @@ export async function POST(req: NextRequest) {
     let updatedWelcomeScreen = null;
     let updatedCharacters = null;
     let updatedTurnstile = null;
+    let updatedMaintenance = null;
 
     if (body.heroHeader) {
       updatedHeroHeader = await saveHeroHeaderSettings(body.heroHeader);
@@ -292,6 +297,10 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (body.maintenance) {
+      updatedMaintenance = await saveMaintenanceSettings(body.maintenance);
+    }
+
     if (body.retention) {
       updatedRetention = await saveRetentionSettings(body.retention);
     }
@@ -312,6 +321,7 @@ export async function POST(req: NextRequest) {
     const welcomeScreen = updatedWelcomeScreen || (await getWelcomeScreenSettings());
     const characters = updatedCharacters || (await getCharactersSettings());
     const turnstile = updatedTurnstile || (await getTurnstileSettings());
+    const maintenance = updatedMaintenance || (await getMaintenanceSettings());
     const credentials = updatedCredentials || (await getAdminCredentials());
 
     return NextResponse.json({
@@ -329,6 +339,7 @@ export async function POST(req: NextRequest) {
         siteKey: turnstile.siteKey,
         hasSecretKey: Boolean(turnstile.secretKey),
       },
+      maintenance,
       credentials: {
         username: credentials.username,
       },

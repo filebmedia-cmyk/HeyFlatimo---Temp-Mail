@@ -10,7 +10,7 @@ import {
   recordLoginFailure,
   resetLoginFailures,
 } from '@/lib/rateLimiter';
-import { getTurnstileSettings } from '@/lib/settings';
+import { getTurnstileSettings, recordAdminLoginAudit } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,10 +34,18 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+
     // 1. Anti Brute-Force Check
     const bruteStatus = checkLoginBruteForce(req);
     if (bruteStatus.isLocked) {
       const minutesLeft = Math.ceil(bruteStatus.lockRemainingMs / (60 * 1000));
+      await recordAdminLoginAudit({
+        ip: clientIp,
+        username: '-',
+        status: 'locked',
+        message: `Akses ditolak: IP terkunci brute-force (${minutesLeft} menit tersisa).`,
+      });
       return NextResponse.json(
         {
           error: `Terlalu banyak percobaan gagal. Akses login dikunci sementara selama ${minutesLeft} menit demi keamanan.`,
@@ -57,6 +65,12 @@ export async function POST(req: NextRequest) {
     const ts = await getTurnstileSettings();
     if (ts.enabled && ts.siteKey && ts.secretKey) {
       if (!turnstileToken) {
+        await recordAdminLoginAudit({
+          ip: clientIp,
+          username: username || '-',
+          status: 'captcha_failed',
+          message: 'Percobaan login tanpa menyelesaikan Turnstile CAPTCHA.',
+        });
         return NextResponse.json(
           {
             error: 'Silakan selesaikan verifikasi CAPTCHA Cloudflare terlebih dahulu.',
@@ -84,6 +98,12 @@ export async function POST(req: NextRequest) {
 
         const verifyData = await verifyRes.json();
         if (!verifyData?.success) {
+          await recordAdminLoginAudit({
+            ip: clientIp,
+            username: username || '-',
+            status: 'captcha_failed',
+            message: 'Verifikasi Cloudflare Turnstile gagal atau kedaluwarsa.',
+          });
           return NextResponse.json(
             {
               error: 'Verifikasi CAPTCHA Cloudflare gagal atau kedaluwarsa. Silakan centang ulang.',
@@ -117,6 +137,12 @@ export async function POST(req: NextRequest) {
     if (!isValid) {
       const failureResult = recordLoginFailure(req);
       if (failureResult.isLocked) {
+        await recordAdminLoginAudit({
+          ip: clientIp,
+          username: username || '-',
+          status: 'locked',
+          message: 'Salah password 5x berturut-turut — IP dikunci 15 menit.',
+        });
         return NextResponse.json(
           {
             error: `Password salah 5 kali berturut-turut! IP Anda dikunci selama 15 menit.`,
@@ -127,6 +153,12 @@ export async function POST(req: NextRequest) {
       }
 
       const attemptsRemaining = 5 - (bruteStatus.remainingAttempts > 0 ? (5 - bruteStatus.remainingAttempts + 1) : 1);
+      await recordAdminLoginAudit({
+        ip: clientIp,
+        username: username || '-',
+        status: 'wrong_password',
+        message: `Username/password salah (sisa ${Math.max(1, attemptsRemaining)}x percobaan).`,
+      });
       return NextResponse.json(
         {
           error: `Username atau password salah. (Sisa percobaan: ${Math.max(1, attemptsRemaining)}x)`,
@@ -138,6 +170,12 @@ export async function POST(req: NextRequest) {
 
     // 3. Login Success: Reset failures & create cryptographic Session Token
     resetLoginFailures(req);
+    await recordAdminLoginAudit({
+      ip: clientIp,
+      username,
+      status: 'success',
+      message: 'Login Admin berhasil.',
+    });
     const sessionToken = createAdminSessionToken(username);
     const apiKey = await getCurrentApiKey();
 
