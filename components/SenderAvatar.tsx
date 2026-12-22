@@ -180,7 +180,53 @@ const BRAND_ALIASES: Record<string, string> = {
   'live.com': 'microsoft.com',
   'outlook.com': 'microsoft.com',
   'hotmail.com': 'microsoft.com',
+  'netflix.net': 'netflix.com',
+  'netflixmailer.com': 'netflix.com',
 };
+
+const ESP_RELAY_DOMAINS = new Set([
+  'amazonses.com',
+  'ses-smtp.com',
+  'sendgrid.net',
+  'sendgrid.com',
+  'mailgun.org',
+  'mailgun.com',
+  'mandrillapp.com',
+  'postmarkapp.com',
+  'mtasv.net',
+  'sparkpostmail.com',
+  'exacttarget.com',
+  'mktomail.com',
+  'mailersend.net',
+  'brevo.com',
+  'sendinblue.com',
+  'rsgsv.net',
+  'mcsv.net',
+  'mcdlv.net',
+  'mailjet.com',
+  'elasticemail.com',
+  'smtp2go.com',
+  'createsend.com',
+  'cmail19.com',
+  'cmail20.com',
+]);
+
+const BRAND_TEXT_MATCHERS: Array<{ regex: RegExp; domain: string }> = [
+  { regex: /\bnetflix\b/i, domain: 'netflix.com' },
+  { regex: /\binstagram\b/i, domain: 'instagram.com' },
+  { regex: /\bdiscord\b/i, domain: 'discord.com' },
+  { regex: /\btiktok\b/i, domain: 'tiktok.com' },
+  { regex: /\btelegram\b/i, domain: 'telegram.org' },
+  { regex: /\bgithub\b/i, domain: 'github.com' },
+  { regex: /\b(?:openai|chatgpt)\b/i, domain: 'openai.com' },
+  { regex: /\b(?:facebook|meta)\b/i, domain: 'facebook.com' },
+  { regex: /\bspotify\b/i, domain: 'spotify.com' },
+  { regex: /\bwhatsapp\b/i, domain: 'whatsapp.com' },
+  { regex: /\bpaypal\b/i, domain: 'paypal.com' },
+  { regex: /\b(?:microsoft|outlook)\b/i, domain: 'microsoft.com' },
+  { regex: /\bapple\b/i, domain: 'apple.com' },
+  { regex: /\bgoogle\b/i, domain: 'google.com' },
+];
 
 const STRIP_SUBDOMAINS = new Set([
   'mail',
@@ -231,10 +277,73 @@ const AVATAR_PALETTE = [
   '#0891b2',
 ];
 
-function extractSenderEmail(sender?: string, senderAddress?: string): string {
-  const candidate = (senderAddress || sender || '').trim();
+function extractSingleEmail(raw?: string): string {
+  const candidate = (raw || '').trim();
+  if (!candidate) return '';
   const angleMatch = candidate.match(/<([^>]+)>/);
-  return (angleMatch ? angleMatch[1] : candidate).trim().toLowerCase();
+  if (angleMatch?.[1]) return angleMatch[1].trim().toLowerCase();
+  const inlineMatch = candidate.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  return inlineMatch ? inlineMatch[0].trim().toLowerCase() : '';
+}
+
+function extractDisplayLabel(raw?: string): string {
+  const candidate = (raw || '').trim();
+  if (!candidate) return '';
+  const beforeAngle = candidate.replace(/<[^>]+>/g, '').replace(/["']/g, '').trim();
+  return beforeAngle;
+}
+
+function resolveSenderBrandAndDomain(
+  sender?: string,
+  senderAddress?: string,
+  senderName?: string,
+  subject?: string
+): { email: string; rootDomain: string; brandKey: string | null } {
+  // Prioritaskan `sender` (From header) dibanding `senderAddress` (SMTP Return-Path/ESP seperti amazonses.com)
+  const primaryEmail = extractSingleEmail(sender);
+  const secondaryEmail = extractSingleEmail(senderAddress);
+  const primaryRoot = normalizeRootDomain(primaryEmail);
+  const secondaryRoot = normalizeRootDomain(secondaryEmail);
+
+  const chosenEmail =
+    primaryRoot && !ESP_RELAY_DOMAINS.has(primaryRoot)
+      ? primaryEmail
+      : secondaryRoot && !ESP_RELAY_DOMAINS.has(secondaryRoot)
+      ? secondaryEmail
+      : primaryEmail || secondaryEmail;
+
+  const chosenRoot = normalizeRootDomain(chosenEmail);
+  if (chosenRoot && BRAND_LOGOS[chosenRoot]) {
+    return { email: chosenEmail, rootDomain: chosenRoot, brandKey: chosenRoot };
+  }
+
+  // Cek kecocokan nama brand dari display name / local-part / subject (terutama jika melewati ESP relay seperti AWS SES)
+  const nameHints = [
+    senderName || '',
+    extractDisplayLabel(sender),
+    extractDisplayLabel(senderAddress),
+    chosenEmail.split('@')[0] || '',
+    subject || '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  for (const matcher of BRAND_TEXT_MATCHERS) {
+    if (matcher.regex.test(nameHints)) {
+      return {
+        email: chosenEmail,
+        rootDomain: chosenRoot && !ESP_RELAY_DOMAINS.has(chosenRoot) ? chosenRoot : matcher.domain,
+        brandKey: matcher.domain,
+      };
+    }
+  }
+
+  // Jika domain yang tersisa adalah ESP relay (amazonses.com, sendgrid.net, dll), jangan tampilkan logo AWS/SendGrid
+  if (chosenRoot && ESP_RELAY_DOMAINS.has(chosenRoot)) {
+    return { email: chosenEmail, rootDomain: '', brandKey: null };
+  }
+
+  return { email: chosenEmail, rootDomain: chosenRoot, brandKey: null };
 }
 
 function normalizeRootDomain(email: string): string {
@@ -287,6 +396,7 @@ interface SenderAvatarProps {
   sender?: string;
   senderAddress?: string;
   senderName?: string;
+  subject?: string;
   size?: 'sm' | 'md';
 }
 
@@ -294,18 +404,24 @@ export default function SenderAvatar({
   sender,
   senderAddress,
   senderName,
+  subject,
   size = 'md',
 }: SenderAvatarProps) {
-  const email = extractSenderEmail(sender, senderAddress);
-  const rootDomain = normalizeRootDomain(email);
-  const brand = BRAND_LOGOS[rootDomain];
+  const { email, rootDomain, brandKey } = resolveSenderBrandAndDomain(
+    sender,
+    senderAddress,
+    senderName,
+    subject
+  );
+  const brand = brandKey ? BRAND_LOGOS[brandKey] : undefined;
   const [faviconFailed, setFaviconFailed] = useState(false);
 
   useEffect(() => {
     setFaviconFailed(false);
   }, [rootDomain]);
 
-  const labelSeed = (senderName || rootDomain || email || '?').trim();
+  const displayName = extractDisplayLabel(sender) || senderName;
+  const labelSeed = (displayName || rootDomain || email || subject || '?').trim();
   const initial = labelSeed.replace(/^[^a-zA-Z0-9]+/, '').slice(0, 1).toUpperCase() || '?';
   const fallbackBg = getFallbackColor(rootDomain || email || labelSeed);
 

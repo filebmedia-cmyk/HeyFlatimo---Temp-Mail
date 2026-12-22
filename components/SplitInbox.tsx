@@ -282,6 +282,7 @@ export default function SplitInbox({
                         sender={msg.sender}
                         senderAddress={msg.senderAddress}
                         senderName={msg.senderName}
+                        subject={msg.subject}
                         size="sm"
                       />
                       <div className="flex-1 min-w-0">

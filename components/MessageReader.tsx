@@ -212,6 +212,7 @@ export default function MessageReader({
               sender={message.sender}
               senderAddress={message.senderAddress}
               senderName={message.senderName}
+              subject={message.subject}
               size="sm"
             />
             <span className="font-black truncate max-w-[180px] xs:max-w-[260px] sm:max-w-none">
